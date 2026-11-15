@@ -138,4 +138,19 @@ assert.equal(nodes.tabUsage.attrs['aria-selected'],'true');
   assert.equal(find(nodes.control.children[0],n=>n.tag==='button'&&n.textContent==='담당에게 보내기'),null,'no ruleKey -> no dispatch button');
   ctx.show('usage');
 }
-console.log('TAKY_USAGE_MOBILE_VIEW_REGRESSION_PASS stale, missing, transfer-delay, failure, hidden, control-tab, jarvis-tab, mobile-commands');
+
+// Remote authorization link (2026-11-16)
+{
+  nodes.jvAuth=new Element('div');
+  api.jarvisAuth=function(){this.success({ok:true,required:true,url:'https://script.google.com/macros/d/abc/authorize'})};
+  ctx.show('jarvis');
+  const link=nodes.jvAuth.children[0]&&nodes.jvAuth.children[0].children.find(c=>c.tag==='a');
+  assert.ok(link,'auth link shown when required');
+  assert.equal(link.href,'https://script.google.com/macros/d/abc/authorize');
+  assert.match(text(nodes.jvAuth),/권한 승인이 한 번 필요/);
+  api.jarvisAuth=function(){this.success({ok:true,required:false,url:null})};
+  ctx.show('jarvis');
+  assert.equal(nodes.jvAuth.children.length,0,'no link when already authorized');
+  ctx.show('usage');
+}
+console.log('TAKY_USAGE_MOBILE_VIEW_REGRESSION_PASS stale, missing, transfer-delay, failure, hidden, control-tab, jarvis-tab, mobile-commands, remote-auth');

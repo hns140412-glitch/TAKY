@@ -95,3 +95,17 @@ console.log('APP_SCRIPT_ONDEMAND_AND_OFFLINE_PASS');
   assert.equal(JSON.parse(files['I'.repeat(25)]).commands.length,2,'jarvisAsk keeps commands');
   console.log('APP_SCRIPT_JARVIS_COMMANDS_PASS');
 }
+
+// Remote authorization (2026-11-16)
+{
+  let status='REQUIRED',url='https://script.google.com/macros/d/abc/authorize?x=1';
+  const ctx={DriveApp:{getFileById:()=>({getBlob:()=>({getDataAsString:()=>JSON.stringify(cached)})})},UrlFetchApp:{fetch(){throw new Error('x')}},
+    ScriptApp:{AuthMode:{FULL:'FULL'},AuthorizationStatus:{REQUIRED:'REQUIRED',NOT_REQUIRED:'NOT_REQUIRED'},
+      getAuthorizationInfo:()=>({getAuthorizationStatus:()=>status,getAuthorizationUrl:()=>url})}};
+  vm.runInNewContext(source,ctx);
+  const J=o=>JSON.parse(JSON.stringify(o));
+  assert.deepEqual(J(ctx.jarvisAuth()),{ok:true,required:true,url});
+  status='NOT_REQUIRED';assert.deepEqual(J(ctx.jarvisAuth()),{ok:true,required:false,url:null});
+  status='REQUIRED';url='https://evil.example.com/x';assert.equal(ctx.jarvisAuth().url,null,'only Google consent URLs');
+  console.log('APP_SCRIPT_JARVIS_AUTH_PASS');
+}

@@ -151,3 +151,16 @@ function jarvisCommandResult(id) {
     return {ok:false, error: String(e && e.message || e).slice(0, 60)};
   }
 }
+
+// --- Remote authorization (2026-11-16): the owner can approve new scopes (e.g. Drive write for the mailbox) from the phone.
+// Returns Google's own consent URL only when authorization is required; nothing is approved by the script itself.
+function jarvisAuth() {
+  try {
+    const info = ScriptApp.getAuthorizationInfo(ScriptApp.AuthMode.FULL);
+    const required = info.getAuthorizationStatus() === ScriptApp.AuthorizationStatus.REQUIRED;
+    const url = required ? String(info.getAuthorizationUrl() || '') : '';
+    return {ok:true, required, url: /^https:\/\/(accounts|script)\.google\.com\//.test(url) ? url : null};
+  } catch (e) {
+    return {ok:false, error: String(e && e.message || e).slice(0, 60)};
+  }
+}
