@@ -271,3 +271,14 @@ This entry records an approved integration during the REV_00 evolving-design pha
 - The user is explicitly excluded as the default Work smoke tester; user-run discovery now fails the preflight contract.
 - Added N-07 replay for concurrent inventory mutation + user-as-tester regression and the compliant stable system-side preflight.
 
+
+## 2026-11-10 — Expert-depth / raw-source / outside-judge common execution rule
+- USER directed common-rule adoption after normalized Notion-source review of Felix Rieseberg, *How to be more ambitious* (2026-10-13).
+- Updated existing semantic owner `MASTER/OUTCOME_OPTIMIZATION_PROTOCOL.md` §0B under `TKY-OUTCOME-001`: deepen not enlarge, missing expert actions, raw/primary materials, actual specialist tools, and independent objective evidence; altitude/range, baseline comparisons and proportional verification.
+- Existing `TAKY.md` boot order already loads the owner for material work; `AGENTS.md` and `CLAUDE.md` now add thin activation pointers. No duplicate engine, registry ID or adapter-owned semantic rule was created. External reference does not override canonical authority; execution remains unverified until a task actually uses the rule.
+- Local document update only. No commit, GitHub push/merge, deployment, paid API or project-source change.
+
+## 2026-11-10 — Notion normalized-ID / Aside Notion-skill source recovery
+- Recorded the observed retrieval success in existing `OS/NOTION_OPS.md` Phase A: preserve raw `app.notion.com/p/<32-hex>` URL, normalize to UUID, inspect the logged-in Aside Notion account and retrieve via `notion.getClient().getBlock(uuid)` / `blockToMarkdown`, verify title/body and relevant descendants, then close unused Aside processes and verify count.
+- Observed in this session: connected Notion fetch returned `object_not_found`; Aside `getBlock(full-app-url)` returned `InvalidNotionIdentifier`; Aside `getBlock(40f06e67-2320-81a1-826a-fca249c611e5)` returned the requested title and body. This is one verified account/profile route, not universal anonymous link access.
+- Recovery is bounded, read-only, and protects tokens, user's device memory and original-source authority. No deployment, API charge or remote push.

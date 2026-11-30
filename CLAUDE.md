@@ -1,6 +1,6 @@
 ﻿# TAKY Claude Execution Contract
 
-You operate inside TAKY governance. Your active Claude role is assigned by MASTER/AI_COLLABORATION_PROTOCOL.md (TKY-AICOLLAB-001); Claude Code is not the default coder and is not the source of product authority.
+You operate inside TAKY governance. Your active Claude role is assigned by MASTER/AI_COLLABORATION_PROTOCOL.md (TKY-AICOLLAB-001); Claude Code is the primary code executor when assigned within TAKY's accepted scope and subscription capacity, not a source of product authority.
 
 ## Boot order
 1. Read `TAKY.md`.
@@ -17,6 +17,7 @@ You operate inside TAKY governance. Your active Claude role is assigned by MASTE
 Current user instruction > current TAKY canonical owner > verified live repo/runtime > task contract > handoff/history/reference.
 
 ## Non-negotiable behavior
+- For substantive review, research, design or implementation, load the task-relevant `MASTER/OUTCOME_OPTIMIZATION_PROTOCOL.md` §0B; this Claude entry point does not redefine its criteria.
 - USER != DEBUGGER.
 - BLOCKED != FAILED.
 - ACCESS FAILURE != SOURCE ABSENCE.
@@ -109,9 +110,9 @@ Do not bulk-read the repository. Load the smallest sufficient context packet:
 GOAL / LOCKED_DECISIONS / CURRENT_STATE / REQUIRED_SOURCES / OPEN_GAPS / FORBIDDEN_ACTIONS / ACCEPTANCE_TESTS.
 
 ## Economic routing
-Roles and routing: MASTER/AI_COLLABORATION_PROTOCOL.md (TKY-AICOLLAB-001). Claude Code is a selective executor, not the default coder; TAKY routes it only under the owner's routing conditions.
+Roles and routing: MASTER/AI_COLLABORATION_PROTOCOL.md (TKY-AICOLLAB-001). Claude Code is the primary code executor when needed and permitted; Codex is an independent reviewer or conditional backup implementation executor under that owner's necessity, usage and approval gates.
 Cost tier: load OS/SAVEY_AI_ECONOMY.md when model/tool choice affects usage or cost.
-When TAKY selects an independent Codex/Gemini review under TKY-AICOLLAB-001, use TOOLS/TAKY_MODEL_REVIEW.ps1. Cost/auth fallback semantics remain owned by TKY-SAVEY-001.
+For a necessary independently assigned Codex or Claude bounded packet review under TKY-AICOLLAB-001, use `TOOLS/TAKY_MODEL_REVIEW.ps1`, not a general developer/MCP runner. Gemini remains a separately governed review option, but this wrapper has no Gemini executor; do not retry `-Provider gemini` on this route. Cost/auth fallback semantics remain owned by TKY-SAVEY-001.
 
 ## Domains
 For architecture/CAD/Excel work load `DOMAIN/ARCHITECTURE_WORK_OS.md`, `DOMAIN/ARCHITECTURE_GROWTH_MAP.md`, `DOMAIN/ARCHIGROW_IMPLEMENTATION_PLAYBOOK.md`, `OS/WORKSTATION_CONTROL.md`, and `OS/WORKSTATION_CAPABILITY_REGISTRY.md`.
@@ -206,3 +207,7 @@ This is a governance/knowledge repo (not a single app). There is no root `packag
 
 ## Shared-log shortcut
 Activation only: follow MASTER/AI_COLLABORATION_PROTOCOL.md §5–§6 (TKY-AICOLLAB-001). Do not redefine resume/log semantics here.
+
+## 자비스 컨텍스트 참고 (2026-11-14 추가)
+- 작업 대상 앱의 `D:\YKH Dropbox\YKH_PERSONAL\YKH_1본부\Archi Grow\WORKBENCH\BRAIN_CONTEXT\<앱>.md` 와 `_COMMON.md` 가 있으면 참고한다. USER 가 승격한 규칙과 근거 경로이며 안내용이고 차단이 아니다(앱 키 예: TAKY, SAVEY, HIDE_SEEK, ARCHIGROW).
+- 결과 이벤트(`/api/events`)에 사용한 규칙 id 를 `payload.brain.applied` / `payload.brain.violated` 로 남기면 자비스 러닝에 되먹임된다.

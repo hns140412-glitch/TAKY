@@ -14,9 +14,9 @@ Scope: AI role assignment, executor routing, delegated-agent discipline, shared-
 | ID | Actor | Role | Default? |
 |----|-------|------|----------|
 | T | TAKY / ChatGPT | Top-level orchestrator: intent, authority boundary, task contract, integration, final review. | Always |
-| X | Codex CLI | Independent implementation-level verification when materially needed; conditional fallback code executor when Claude capacity is insufficient and TAKY approves the route. Never independently certify its own changes. | Review / fallback by need |
+| X | Codex CLI | Independent implementation-level verification when materially needed; primary code executor at the verified Claude weekly 70%-consumed threshold (§3.3), or justified fallback otherwise. Never independently certify its own changes. | Conditional primary / review |
 | C | Claude general chat | Large-structure review, long reasoning, adversarial review, independent audit, design/architecture critique. | On review need |
-| K | Claude CLI / Claude Code | Primary code implementation, modification and focused implementation testing within TAKY-approved task scope, when authenticated subscription capacity is available. | Primary code executor |
+| K | Claude CLI / Claude Code | Default primary code implementation, modification and focused implementation testing within TAKY-approved scope when subscription capacity is suitable and §3.3's switch is inactive. | Default primary |
 | L | Local collectors / CLI tools | Collection, indexing, deterministic verification. | Preferred first |
 | S | GitHub / Drive / Notion | Source, evidence, and state surfaces. Not actors. Not authority by themselves. | n/a |
 | E | SAVEY | Economic routing only (TKY-SAVEY-001). | Always (cost) |
@@ -24,8 +24,8 @@ Scope: AI role assignment, executor routing, delegated-agent discipline, shared-
 
 ## 3. Routing
 3.1 TAKY issues the task contract: objective, acceptance criteria, boundaries, executor.
-3.2 Use deterministic local tooling when sufficient. For implementation needing an AI code executor, Claude Code is the primary subscription route when available and justified by the task contract; TAKY determines actual call necessity before dispatch. Availability is verified, never inferred from a prior session or model name.
-3.3 When Claude capacity is limited, blocked, or demonstrably uneconomical for the accepted task, TAKY may route bounded implementation to Codex using the usage monitor and an explicit dry-run estimate (context, calls, tests, retries). Codex may also perform independent verification when it adds material confidence relative to local deterministic checks. Record the reason and actual executor in the task contract/receipt. No always-call rule, unapproved metered fallback, or lowering of acceptance criteria.
+3.2 Use deterministic local tooling when sufficient. For implementation needing an AI code executor, Claude Code is the default primary subscription route **except when the verified 70% weekly-usage switch in §3.3 is active**. TAKY determines actual call necessity before dispatch. Availability is verified, never inferred from a prior session or model name.
+3.3 **User-directed weekly 70% quota switch (2026-11-14):** when current Claude *weekly quota consumed* is confirmed at **70% or higher** by a trustworthy usage display/monitor or an explicit user report, route **most eligible subsequent code implementation work to Codex CLI as the primary executor** for the remainder of that weekly cycle, reserving Claude for exceptional high-value structural review or tasks demonstrably better suited to it. At a verified reset / below-70% consumption, the usual Claude-primary route resumes. If the weekly consumption cannot be observed, record `CLAUDE_WEEKLY_USAGE_UNKNOWN` and never infer it from login status, a stale usage widget, or model identity; seek an existing reliable usage source or current user-supplied figure when necessary. The selected route still requires an explicit bounded task contract and usage/cost estimate. Codex must not independently certify changes it authored; use local deterministic regression plus a separate independent reviewer as material risk warrants. No unapproved metered API, indiscriminate AI calls, or lowering of acceptance criteria. Existing limited/blocked/uneconomical-capacity Codex fallback also remains available below the threshold when justified.
 3.4 Claude general chat is used for structural, adversarial, architecture, or long-form review. It does not modify files.
 3.5 Delegated-agent runs are scarce. Do not launch duplicate or parallel agents for the same objective by default. After each delegated run, TAKY inspects the actual diff, receipt and evidence; further runs need an evidence-backed reason. A code author cannot be the sole independent verifier of its own material change.
 3.6 Cost-tier, paid/metered API approval, and provider-key fallback semantics are owned by TKY-SAVEY-001. This protocol does not redefine them.
@@ -56,12 +56,12 @@ Scope: AI role assignment, executor routing, delegated-agent discipline, shared-
 7.2 Shared logs, relays, HANDOFF, and HISTORY remain evidence/recovery only under §6.3 and must never override current user instruction or registered canonical authority.
 
 ## 8. Delegated execution / Codex minimum-use gate
-8.1 Do not use Codex for collection, file discovery, status reconciliation, routine planning, document synthesis or deterministic checks that TAKY/local tools can do directly. Route complex code changes to Claude Code by default when the authenticated subscription has capacity; use Codex independently or as a justified fallback, not automatically.
+8.1 Do not use Codex for collection, file discovery, status reconciliation, routine planning, document synthesis or deterministic checks that TAKY/local tools can do directly. Route complex code changes to Claude Code by default when subscription capacity is suitable **and §3.3's 70% switch is not active**; after confirmed weekly 70% consumption, use Codex as primary for eligible implementation tasks, not for routine/non-code tasks.
 8.2 Before any delegated model call, TAKY must lock authority, objective, allowed and forbidden files, acceptance criteria, relevant tests, expected evidence, necessity and usage-risk estimate. If observable subscription quota is unknown, state UNKNOWN; never claim sufficient capacity or invent a model allowance.
 8.3 Default execution sequence:
 1) TAKY/ChatGPT: recover CURRENT, scope, authority, requirements and evidence.
 2) Local collectors/CLI: perform bounded discovery, parsing, diffing, and deterministic checks.
-3) TAKY: assess call necessity, current usage evidence and dry-run estimated cost/effort; route a bounded task to Claude Code primary executor, or Codex fallback when justified.
+3) TAKY: assess call necessity, verified weekly Claude usage and dry-run estimated cost/effort; route a bounded implementation to Claude Code ordinarily, or Codex as primary when §3.3's verified 70% switch applies (or as a justified fallback otherwise).
 4) Selected executor: implement actual code and focused tests within the approved boundary; preserve existing dirty state.
 5) TAKY/local tools: inspect diff, verify acceptance and run proportional deterministic regression.
 6) Codex independent review, or another suitably independent review route, only when material risk warrants it and the reviewer did not author the same change; concrete defects may be routed back to the appropriate executor.

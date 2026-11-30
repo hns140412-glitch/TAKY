@@ -70,7 +70,7 @@ def quota_field_reason(row, usage_key, now):
     return "OBSERVED_VALID"
 
 
-CLAUDE_POLL_MIN_SECONDS = 1800   # At most 1 provider GET per 30 minutes.
+CLAUDE_POLL_MIN_SECONDS = 600    # At most 1 provider GET per 10 minutes (2026-11-13 user OK; was 1800).
 CLAUDE_429_BACKOFF = 7200      # 429: stop for at least two hours.
 
 
@@ -146,7 +146,19 @@ def refresh_claude_usage(now=None, credential_path=None, snapshot_path=None, sta
             save_small_json(state_path, {"nextAttempt":now+CLAUDE_POLL_MIN_SECONDS,
                                          "lastStatus":"NO_USAGE_FIELDS"})
             return "NO_USAGE_FIELDS"
+        # 2026-11-20 (Claude): other usage buckets (e.g. a per-model pool such as Fable) were dropped. Keep only
+        # key name + utilization + reset for dict fields that have a numeric utilization; never copy anything else.
+        buckets = {}
+        for key, field in remote.items():
+            if key in ("five_hour","seven_day") or not isinstance(key,str) or len(key) > 60 or not isinstance(field,dict):
+                continue
+            value = pct(field.get("utilization"))
+            if value is not None and len(buckets) < 12:
+                reset = field.get("resets_at")
+                buckets[key] = {"utilization":value,"resets_at":reset if event_epoch(reset) else None}
         fresh = {"source":"claude_authenticated_usage","capturedAt":iso(now),**clean}
+        if buckets:
+            fresh["buckets"] = buckets
         save_small_json(snapshot_path,fresh)
         save_small_json(state_path, {"nextAttempt":now+CLAUDE_POLL_MIN_SECONDS,
                                      "lastStatus":"OK","lastSuccessAt":iso(now)})
@@ -414,8 +426,29 @@ def refresh_codex_account(now=None,snapshot_path=None,state_path=None,fetcher=No
     state_path=state_path or default_state
     try:prior=json.loads(state_path.read_text(encoding="utf-8-sig"))
     except (OSError,TypeError,ValueError,UnicodeError):prior={}
+    # The official 5h window can reset before the next 30-minute poll.
+    # Permit one additional read after that *observed* reset. This is quota
+    # observation, not a model call, and it never infers zero or waives limits.
+    reset_recheck_at = None
     if now < float(prior.get("nextAttempt",0) or 0):
-        return "COOLDOWN"
+        try:
+            old=json.loads(snapshot_path.read_text(encoding="utf-8-sig"))
+            old_window=(old.get("windows") or {}).get("fiveHour") or {}
+            reset=event_epoch(old_window.get("resets_at"))
+            observed=event_epoch(old.get("capturedAt"))
+            attempted=event_epoch(prior.get("lastResetRecoveryAttemptAt")) or 0
+            if (old.get("source")=="codex_appserver_rate_limits"
+                    and reset and observed and observed < reset <= now
+                    and attempted < reset):
+                reset_recheck_at=now
+            else:
+                return "COOLDOWN"
+        except (OSError,ValueError,TypeError,AttributeError,UnicodeError):
+            return "COOLDOWN"
+    def next_state(data):
+        if reset_recheck_at is not None:
+            data["lastResetRecoveryAttemptAt"]=dt.datetime.fromtimestamp(reset_recheck_at,dt.timezone.utc).isoformat(timespec="milliseconds")
+        return data
     try:
         data=(fetcher or codex_app_server_read)()
         limits=data.get("rateLimitsByLimitId") or {}
@@ -437,19 +470,19 @@ def refresh_codex_account(now=None,snapshot_path=None,state_path=None,fetcher=No
                 windows[label]={"used_percent":n,
                                 "resets_at":reset if event_epoch(reset) else None}
         if not windows:
-            save_small_json(state_path,{"nextAttempt":now+CODEX_POLL_MIN_SECONDS,
-                                        "lastStatus":"NO_RATE_LIMIT_WINDOWS"})
+            save_small_json(state_path,next_state({"nextAttempt":now+CODEX_POLL_MIN_SECONDS,
+                                        "lastStatus":"NO_RATE_LIMIT_WINDOWS"}))
             return "NO_RATE_LIMIT_WINDOWS"
         clean={"source":"codex_appserver_rate_limits",
                "capturedAt":iso(now),"windows":windows,
                "planType":str(rate.get("planType",""))[:24]}
         save_small_json(snapshot_path,clean)
-        save_small_json(state_path,{"nextAttempt":now+CODEX_POLL_MIN_SECONDS,
-                                    "lastStatus":"OK","lastSuccessAt":iso(now)})
+        save_small_json(state_path,next_state({"nextAttempt":now+CODEX_POLL_MIN_SECONDS,
+                                    "lastStatus":"OK","lastSuccessAt":iso(now)}))
         return "OK"
     except (OSError,ValueError,TypeError,TimeoutError):
-        save_small_json(state_path,{"nextAttempt":now+3600,
-                                    "lastStatus":"RPC_UNAVAILABLE"})
+        save_small_json(state_path,next_state({"nextAttempt":now+3600,
+                                    "lastStatus":"RPC_UNAVAILABLE"}))
         return "RPC_UNAVAILABLE"
 
 
@@ -946,9 +979,29 @@ def route_dry_run(usage, kind="code", size="medium", planned_calls=1):
         result.update(recommended="LOCAL_DETERMINISTIC", status="READY_LOCAL_ONLY")
         return result
     providers = {p.get("name"): p for p in usage.get("providers", [])}
-    # TAKY: Claude executes code by default; Codex is independent verifier/fallback.
-    # An unsafe/stale/exhausted primary is never forced through the quota gate.
-    order = ("Claude Code", "Codex CLI") if kind in ("code", "implementation") else ("Codex CLI", "Claude Code")
+    # TAKY §3.3: a fresh, observed Claude weekly consumption >=70% makes
+    # Codex the primary code executor until quota reset. Unknown/stale is never
+    # treated as zero or as proof the threshold has been reached.
+    claude_row = providers.get("Claude Code") or {}
+    claude_week = claude_row.get("week") or {}
+    observed_week = (pct(claude_week.get("usedPercent"))
+                     if claude_row.get("fresh") is True and not claude_week.get("expired")
+                     else None)
+    code_task = kind in ("code", "implementation")
+    codex_primary = code_task and observed_week is not None and observed_week >= 70
+    result["claudeWeeklySwitch"] = {
+        "thresholdConsumedPercent": 70,
+        "observedConsumedPercent": observed_week,
+        "status": ("NOT_APPLICABLE_NON_CODE_TASK" if not code_task else
+                   "ACTIVE_CODEX_PRIMARY" if codex_primary else
+                   "UNKNOWN" if observed_week is None else "INACTIVE_CLAUDE_DEFAULT"),
+        "weeklyResetAt": claude_week.get("resetAt") if observed_week is not None else None,
+        "evidence": "FRESH_WEEKLY_OBSERVATION" if observed_week is not None else "UNVERIFIED",
+    }
+    # A safe Codex candidate is required while switch is active. Do not
+    # silently consume the protected Claude reserve if Codex is unavailable.
+    order = (("Codex CLI", "Claude Code") if codex_primary else
+             ("Claude Code", "Codex CLI")) if code_task else ("Codex CLI", "Claude Code")
     for provider_name in order:
         provider = providers.get(provider_name) or {}
         before = {}
@@ -980,10 +1033,14 @@ def route_dry_run(usage, kind="code", size="medium", planned_calls=1):
                                          for period in missing_windows},
                                      "quotaGateReason": gate_reason,
                                      "risk": risk})
-    good = [p for p in result["candidates"] if p["risk"] == "SAFE"]
+    good = [p for p in result["candidates"]
+            if p["risk"] == "SAFE" and
+            (not codex_primary or p["provider"] == "Codex CLI")]
     if good:
         result["recommended"] = good[0]["provider"]
         result["status"] = "READY_FOR_SEPARATE_AUTHORIZATION"
+    elif codex_primary:
+        result["status"] = "HOLD_CODEX_UNAVAILABLE_CLAUDE_RESERVED"
     else:
         result["status"] = "HOLD_REFRESH_OR_REDUCE_SCOPE"
     return result
@@ -1008,10 +1065,14 @@ def governed_route_dry_run(usage, kind="code", size="medium", planned_calls=1,
             "signedStateIntegrity": check.get("signedStateIntegrity"),
         }
         if (candidate["risk"] == "SAFE" and
+            (route["claudeWeeklySwitch"]["status"] != "ACTIVE_CODEX_PRIMARY" or
+             candidate["provider"] == "Codex CLI") and
             check.get("status") == "READY_FOR_EXISTING_COST_AND_APPROVAL_GATES"):
             eligible.append(candidate)
     route["recommended"] = eligible[0]["provider"] if eligible else None
-    route["status"] = ("READY_FOR_SEPARATE_AUTHORIZATION" if eligible
+    route["status"] = ("READY_FOR_SEPARATE_AUTHORIZATION" if eligible else
+                       "HOLD_CODEX_UNAVAILABLE_CLAUDE_RESERVED"
+                       if route["claudeWeeklySwitch"]["status"] == "ACTIVE_CODEX_PRIMARY"
                        else "HOLD_NO_QUOTA_AND_GOVERNANCE_SAFE_ROUTE")
     return route
 
@@ -1487,6 +1548,50 @@ def selftest():
                 self.assertEqual(merged["week"]["usedPercent"],24)
                 self.assertTrue(merged["fresh"])
                 self.assertEqual(merged["rateSource"],"codex_appserver_rate_limits")
+        def test_codex_reset_recheck_updates_expired_window_once(self):
+            with tempfile.TemporaryDirectory() as tmp:
+                root=Path(tmp); snap=root/"usage.json"; state=root/"state.json"
+                now=time.time(); calls=[]
+                def read():
+                    calls.append(1)
+                    return {"rateLimits":{"planType":"plus",
+                        "primary":{"usedPercent":27 if len(calls)==1 else 1,
+                                   "windowDurationMins":300,
+                                   "resetsAt":now+100 if len(calls)==1 else now+18000},
+                        "secondary":{"usedPercent":6,"windowDurationMins":10080,
+                                     "resetsAt":now+7*86400}}}
+                self.assertEqual(refresh_codex_account(now=now,snapshot_path=snap,
+                    state_path=state,fetcher=read),"OK")
+                self.assertEqual(refresh_codex_account(now=now+50,snapshot_path=snap,
+                    state_path=state,fetcher=read),"COOLDOWN")
+                self.assertEqual(refresh_codex_account(now=now+105,snapshot_path=snap,
+                    state_path=state,fetcher=read),"OK")
+                self.assertEqual(len(calls),2)
+                result=codex(root=root,now=now+106,usage_snapshot=snap)
+                self.assertEqual(result["fiveHour"]["usedPercent"],1)
+                self.assertEqual(result["week"]["usedPercent"],6)
+                self.assertEqual(refresh_codex_account(now=now+107,snapshot_path=snap,
+                    state_path=state,fetcher=read),"COOLDOWN")
+                self.assertEqual(len(calls),2)
+        def test_codex_reset_recheck_failure_not_repeated(self):
+            with tempfile.TemporaryDirectory() as tmp:
+                root=Path(tmp); snap=root/"usage.json"; state=root/"state.json"
+                now=time.time()
+                def original():
+                    return {"rateLimits":{"planType":"plus",
+                        "primary":{"usedPercent":31,"windowDurationMins":300,
+                                   "resetsAt":now+60}}}
+                self.assertEqual(refresh_codex_account(now=now,snapshot_path=snap,
+                    state_path=state,fetcher=original),"OK")
+                attempts=[]
+                def unavailable():
+                    attempts.append(1)
+                    raise OSError("fixture")
+                self.assertEqual(refresh_codex_account(now=now+65,snapshot_path=snap,
+                    state_path=state,fetcher=unavailable),"RPC_UNAVAILABLE")
+                self.assertEqual(refresh_codex_account(now=now+66,snapshot_path=snap,
+                    state_path=state,fetcher=unavailable),"COOLDOWN")
+                self.assertEqual(len(attempts),1)
         def test_codex_official_appserver_week_only(self):
             with tempfile.TemporaryDirectory() as tmp:
                 root=Path(tmp)
@@ -1600,6 +1705,30 @@ def selftest():
                 self.assertIsNone(r["month"]["usedPercent"])
     return unittest.TextTestRunner().run(unittest.defaultTestLoader.loadTestsFromTestCase(Tests)).wasSuccessful()
 
+def _claim_windows_board_slot(port):
+    """Hold a named kernel object until exit; no resident helper or stale PID file."""
+    import atexit
+    import ctypes
+    from ctypes import wintypes
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    create = kernel.CreateMutexW
+    create.argtypes = [wintypes.LPVOID, wintypes.BOOL, wintypes.LPCWSTR]
+    create.restype = wintypes.HANDLE
+    close = kernel.CloseHandle
+    close.argtypes = [wintypes.HANDLE]
+    close.restype = wintypes.BOOL
+    ctypes.set_last_error(0)
+    handle = create(None, False, "Local\\TAKY_USAGE_BOARD_PORT_" + str(port))
+    error = ctypes.get_last_error()
+    if not handle:
+        raise ctypes.WinError(error)
+    if error == 183:  # ERROR_ALREADY_EXISTS
+        close(handle)
+        return False
+    atexit.register(close, handle)
+    return True
+
+
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument("--test",action="store_true")
@@ -1644,6 +1773,11 @@ def main():
     if a.route_dry_run:
         print(json.dumps(route_dry_run(snapshot(), a.task_kind, a.task_size, a.planned_calls),
                          ensure_ascii=False, indent=2))
+        return
+    # Only the resident HTTP mode is single-instance. One-shot audit/test modes
+    # above remain independent. Existing instances are not terminated.
+    if sys.platform == "win32" and not _claim_windows_board_slot(a.port):
+        print("TAKY usage board already running for this port.", flush=True)
         return
     token=""
     if a.lan:

@@ -28,14 +28,17 @@ const claude = {name:'Claude Code',observedAt:'2026-10-19T11:30:00+09:00',
   fresh:false,fiveHour:{usedPercent:null},week:{usedPercent:49,resetAt:'2026-10-21T12:00:00+09:00'}};
 ctx.render({ok:true,source:'LIVE_PC',synchronized:true,data:{exportedAt:'2026-10-19T22:07:00+09:00',providers:[claude]}});
 assert.match(nodes.status.textContent,/PC 직접 응답/);
-assert.match(nodes.status.textContent,/사용량 자체 지연\/미확인: Claude Code/);
+assert.match(nodes.status.textContent,/마지막 측정 /);            // 2026-11-17 USER: 지연 표시 대신 마지막 측정 시각
+assert.doesNotMatch(nodes.status.textContent,/지연|오래/);
+assert.match(text(nodes.list.children[0]),/마지막 측정 /);
+assert.doesNotMatch(text(nodes.list.children[0]),/이전 기록/);
 const lines=nodes.list.children[0].children.filter(c=>c.className==='line');
 assert.equal(lines.length,2,'five-hour and weekly usage always shown');
 assert.equal(lines[0].children[1].textContent,'미확인');
 assert.equal(lines[1].children[1].textContent,'49.0%');
 ctx.render({ok:true,synchronized:false,data:{exportedAt:'2026-10-19T22:07:00+09:00',providers:[{...claude,fresh:true}]}});
 assert.match(nodes.status.textContent,/PC 연결 불가/);
-assert.match(nodes.status.textContent,/자료 갱신 지연/);
+assert.match(nodes.status.textContent,/저장된 자료 · 마지막 측정 /);
 ctx.render({ok:false});
 assert.match(nodes.status.textContent,/실패/);
 
@@ -43,7 +46,7 @@ assert.match(nodes.status.textContent,/실패/);
 ctx.render({ok:true,source:'LIVE_PC',synchronized:true,data:{exportedAt:'2026-10-19T22:07:00+09:00',providers:[
   {...claude,fresh:true},{name:'ChatGPT 웹/앱',fresh:false},{name:'Antigravity',fresh:false}]}});
 assert.equal(nodes.list.children.length,1,'ChatGPT web and Antigravity hidden');
-assert.match(nodes.status.textContent,/최근 사용량 관측/);
+assert.match(nodes.status.textContent,/PC 직접 응답 · 마지막 측정 Claude .+ \/ Codex 미측정/);   // 공급자별 시각
 
 // Control tab without data from an old sync: explicit message, not empty.
 ctx.show('control');
@@ -61,7 +64,10 @@ const cc={schema:'YKH_CONTROL_MOBILE_V1',observedAt:'2026-11-06T08:41:24+00:00',
        {id:'YKH-SangMinYang',label:'로컬 PC',state:'LOST',cpuPct:null,memPct:null,gpu:[]}]};
 ctx.render({ok:true,source:'CACHED_DRIVE',synchronized:true,data:{exportedAt:'2026-11-06T17:41:00+09:00',providers:[],controlCenter:cc}});
 const all=text(nodes.control);
-assert.match(nodes.status.textContent,/관제판 정상 수집/);
+assert.match(nodes.status.textContent,/관제판 마지막 측정 /);   // 2026-11-17 USER: 측정 시각 표기
+ctx.render({ok:true,source:'LIVE_PC',synchronized:false,data:{exportedAt:'2026-11-06T17:41:00+09:00',providers:[],controlCenter:{...cc,state:'STALE'}}});
+assert.match(nodes.status.textContent,/관제판 마지막 측정 /); assert.doesNotMatch(nodes.status.textContent,/연결 불가|지연|오래/);
+ctx.render({ok:true,source:'LIVE_PC',synchronized:true,data:{exportedAt:'2026-11-06T17:41:00+09:00',providers:[],controlCenter:cc}});
 assert.match(all,/렌더 PC · 정상/); assert.match(all,/96\.0%/); assert.match(all,/1시간 최고 97\.0%/);
 assert.match(all,/여유 22\.7GB/); assert.match(all,/RTX 2080 Ti/); assert.match(all,/경보 1건/);
 assert.match(all,/로컬 PC · 수신 끊김/); assert.match(all,/미확인/);
@@ -70,7 +76,7 @@ assert.match(all,/확인 필요 1건/); assert.match(all,/\[P0\] REV 정합/); a
 const hot=nodes.control.children[0].children.find(c=>c.className==='track').children[0];
 assert.equal(hot.className,'fill crit','CPU over 95% is red');
 
-// Tower card (2026-11-14): counts, top red by Work ID/rule/owner, Jarvis brief, promotion, relay. First card when present.
+// Tower card (2026-11-14): counts, top red by Work ID/rule/owner, Orbit brief, promotion, relay. First card when present.
 const tower={schema:'YKH_TOWER_MOBILE_V1',state:'OK',red:15,amber:25,byRole:{USER:7,CODEX:14},
   topRed:[{workId:'AGW-20261105-0010',rule:'원천을 읽지 못함',owner:'COLLECTOR'}],systemFail:1,systemWarn:4,userDecisions:10,chatgptQueue:36,
   brief:{summary:'막힘 3 · 변화 2 · 대기 3',blocked:3,changed:2,waiting:3},promotion:{waiting:375,recPromote:37,recReject:123},
@@ -88,18 +94,18 @@ assert.match(text(nodes.control.children[0]),/일부만 수집/); assert.match(t
 ctx.show('usage');
 assert.equal(nodes.tabUsage.attrs['aria-selected'],'true');
 
-// Jarvis tab (2026-11-15): ask -> waiting -> answer; question text and deep flag reach jarvisAsk; no action buttons.
+// Orbit tab (2026-11-15): ask -> waiting -> answer; question text and deep flag reach orbitAsk; no action buttons.
 {
-  Object.assign(nodes,{tabJarvis:new Element('button'),jarvis:new Element('main'),jvQ:new Element('input'),jvDeep:new Element('input'),
+  Object.assign(nodes,{tabOrbit:new Element('button'),orbit:new Element('main'),jvQ:new Element('input'),jvDeep:new Element('input'),
     jvSend:new Element('button'),jvOut:new Element('div')});
   nodes.jvQ.value='  지금 막힌 거 뭐야? ';nodes.jvDeep.checked=true;
   const timers=[];ctx.setTimeout=(fn)=>{timers.push(fn);return timers.length};
   let asked=null,answers=0;
-  api.jarvisAsk=function(q,deep){asked=[q,deep];this.success({ok:true,id:'MQ-20261115-073500-1a2b'})};
-  api.jarvisAnswer=function(id){answers++;this.success(answers<2?{ok:true,waiting:true}:{ok:true,answer:{id,state:'DONE',source:'rule',title:'지금 막힌 것',lines:['관제 빨강 15 · 주황 25'],evidenceCount:2}})};
-  ctx.show('jarvis');
-  assert.equal(nodes.jarvis.hidden,false);assert.equal(nodes.control.hidden,true);assert.equal(nodes.tabJarvis.attrs['aria-selected'],'true');
-  ctx.jarvisSend();
+  api.orbitAsk=function(q,deep){asked=[q,deep];this.success({ok:true,id:'MQ-20261115-073500-1a2b'})};
+  api.orbitAnswer=function(id){answers++;this.success(answers<2?{ok:true,waiting:true}:{ok:true,answer:{id,state:'DONE',source:'rule',title:'지금 막힌 것',lines:['관제 빨강 15 · 주황 25'],evidenceCount:2}})};
+  ctx.show('orbit');
+  assert.equal(nodes.orbit.hidden,false);assert.equal(nodes.control.hidden,true);assert.equal(nodes.tabOrbit.attrs['aria-selected'],'true');
+  ctx.orbitSend();
   assert.deepEqual(asked,['지금 막힌 거 뭐야?',true]);
   assert.equal(nodes.jvSend.disabled,true);
   timers.shift()();   // first poll: waiting
@@ -108,17 +114,17 @@ assert.equal(nodes.tabUsage.attrs['aria-selected'],'true');
   const out=text(nodes.jvOut);
   assert.match(out,/지금 막힌 것/);assert.match(out,/관제 빨강 15/);assert.match(out,/근거 2건/);
   assert.equal(nodes.jvSend.disabled,false);
-  nodes.jvQ.value='   ';asked=null;ctx.jarvisSend();assert.equal(asked,null,'empty question not sent');
-  ctx.show('usage');assert.equal(nodes.jarvis.hidden,true);
+  nodes.jvQ.value='   ';asked=null;ctx.orbitSend();assert.equal(asked,null,'empty question not sent');
+  ctx.show('usage');assert.equal(nodes.orbit.hidden,true);
 }
 
-// Mobile commands (2026-11-15): tower card buttons -> jarvisCommand; dispatch only after confirm; result shown.
+// Mobile commands (2026-11-15): tower card buttons -> orbitCommand; dispatch only after confirm; result shown.
 {
   const find=(n,pred)=>{if(pred(n))return n;for(const c of n.children||[]){const f=find(c,pred);if(f)return f}return null};
   const timers=[];ctx.setTimeout=(fn)=>{timers.push(fn);return timers.length};
   let cmds=[];let results=0;
-  api.jarvisCommand=function(a,p){cmds.push([a,p]);this.success({ok:true,id:'MC-20261115-074000-9f8e',risk:p?'L1':'L0'})};
-  api.jarvisCommandResult=function(id){results++;this.success({ok:true,result:{id,state:'DONE',summary:'상황판 다시 점검 완료'}})};
+  api.orbitCommand=function(a,p){cmds.push([a,p]);this.success({ok:true,id:'MC-20261115-074000-9f8e',risk:p?'L1':'L0'})};
+  api.orbitCommandResult=function(id){results++;this.success({ok:true,result:{id,state:'DONE',summary:'상황판 다시 점검 완료'}})};
   const tw={schema:'YKH_TOWER_MOBILE_V1',state:'OK',red:1,amber:0,topRed:[{workId:'AGW-20261105-0003',rule:'사용자 판단 대기',owner:'USER',ruleKey:'WAITING_USER'}]};
   ctx.show('control');
   ctx.render({ok:true,source:'CACHED_DRIVE',synchronized:true,data:{exportedAt:'2026-11-15T12:00:00+09:00',providers:[],controlCenter:{...cc,tower:tw}}});
@@ -142,15 +148,15 @@ assert.equal(nodes.tabUsage.attrs['aria-selected'],'true');
 // Remote authorization link (2026-11-16)
 {
   nodes.jvAuth=new Element('div');
-  api.jarvisAuth=function(){this.success({ok:true,required:true,url:'https://script.google.com/macros/d/abc/authorize'})};
-  ctx.show('jarvis');
+  api.orbitAuth=function(){this.success({ok:true,required:true,url:'https://script.google.com/macros/d/abc/authorize'})};
+  ctx.show('orbit');
   const link=nodes.jvAuth.children[0]&&nodes.jvAuth.children[0].children.find(c=>c.tag==='a');
   assert.ok(link,'auth link shown when required');
   assert.equal(link.href,'https://script.google.com/macros/d/abc/authorize');
   assert.match(text(nodes.jvAuth),/권한 승인이 한 번 필요/);
-  api.jarvisAuth=function(){this.success({ok:true,required:false,url:null})};
-  ctx.show('jarvis');
+  api.orbitAuth=function(){this.success({ok:true,required:false,url:null})};
+  ctx.show('orbit');
   assert.equal(nodes.jvAuth.children.length,0,'no link when already authorized');
   ctx.show('usage');
 }
-console.log('TAKY_USAGE_MOBILE_VIEW_REGRESSION_PASS stale, missing, transfer-delay, failure, hidden, control-tab, jarvis-tab, mobile-commands, remote-auth');
+console.log('TAKY_USAGE_MOBILE_VIEW_REGRESSION_PASS stale, missing, transfer-delay, failure, hidden, control-tab, orbit-tab, mobile-commands, remote-auth');

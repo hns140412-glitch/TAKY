@@ -16,8 +16,8 @@ function load(registryPath=DEFAULT_REGISTRY){
 
 function evidenceSignals(context={}){
   const e=context.evidence_summary||context.evidence||{};
-  const wrong=Number(e.wrong||0);
-  const assisted=Number(e.assisted||0);
+  const wrong=Number(e.active_wrong??e.wrong??0);
+  const assisted=Number(e.active_assisted??e.assisted??0);
   const correct=Number(e.correct||0);
   return {
     evidence_wrong_repeat:wrong>=2,
@@ -63,8 +63,15 @@ function resolveArgs(contextOrRegistry={},maybeRegistry=null){
 function derive(term={},contextOrRegistry={},maybeRegistry=null){
   const {context,registry}=resolveArgs(contextOrRegistry,maybeRegistry);
   const sig=signals(term,context);
+  // Scope source patterns for existing FORMING previews and host-verified
+  // product releases. The transport adapter owns release authorization.
+  const preview=registry.projection_scope?.mode==='BOUND_FORMING_PREVIEW_ONLY'
+    && registry.projection_scope?.operational===false;
+  const scoped=preview||(registry.projection_scope?.mode==='SIGNED_PRODUCT_RELEASE'&&registry.projection_scope?.operational===true);
+  const allowed=scoped?new Set((registry.sources||[])
+    .flatMap(s=>Array.isArray(s.patterns)?s.patterns:[])):null;
   const patternIds=Object.entries(registry.patterns||{})
-    .filter(([,p])=>matches(p,sig))
+    .filter(([id,p])=>(!scoped||allowed.has(id))&&matches(p,sig))
     .map(([id])=>id);
   const sourceRefs=uniq((registry.sources||[])
     .filter(s=>(s.patterns||[]).some(id=>patternIds.includes(id)))

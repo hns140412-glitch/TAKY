@@ -68,11 +68,29 @@ def atomic_write(path, data):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", required=True, help="Existing local staging or Google Drive synced file")
+    parser.add_argument("--refresh-codex", action="store_true", help="Refresh Codex quota snapshot with rate limit")
+    parser.add_argument("--refresh-claude", action="store_true",
+                        help="Attempt rate-gated read-only Claude account observation before exporting")
     a = parser.parse_args()
+    claude_refresh = "NOT_REQUESTED"
+    if a.refresh_claude:
+        from TAKY_USAGE_BOARD import refresh_claude_usage
+        claude_refresh = refresh_claude_usage()  # Authenticated GET; persisted 30-minute/429 cooldown.
+    codex_refresh = "NOT_REQUESTED"
+    if a.refresh_codex:
+        from TAKY_USAGE_BOARD import refresh_codex_account
+        codex_refresh = refresh_codex_account()  # Read-only app-server; persisted cooldown.
     data = projection(snapshot())
+    if a.refresh_codex:
+        codex_row = next((p for p in data["providers"] if p.get("name") == "Codex CLI"), None)
+        codex_fresh = bool(codex_row and codex_row.get("fresh") is True)
+        # Successful export/upload does not prove the Codex collector is healthy.
+        if not codex_fresh:
+            raise SystemExit("CODEX_USAGE_STALE_OR_UNAVAILABLE: " + codex_refresh)
     size = atomic_write(a.output, data)
     print(json.dumps({"status":"EXPORTED_LOCAL_FILE","file":str(a.output),
-        "bytes":size,"providers":len(data["providers"])}, ensure_ascii=False))
+        "bytes":size,"providers":len(data["providers"]),
+        "claudeRefresh":claude_refresh,"codexRefresh":codex_refresh}, ensure_ascii=False))
 
 if __name__ == "__main__":
     main()

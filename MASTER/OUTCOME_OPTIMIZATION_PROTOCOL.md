@@ -50,6 +50,35 @@ TAKY SHOULD expose and pursue high-value opportunities, not only detect defects.
 `GROWTH WITHOUT TRUTH = FALSE PROGRESS`
 `TRUTH WITHOUT PRODUCTIVE MOTION = STAGNATION`
 
+## 0B. Expert-depth / independent-proof execution — TKY-OUTCOME-001
+
+For material, ambiguous or high-value tasks, go **deeper, not merely bigger**. Translate an expert persona into observable practice; role labels and polished vocabulary do not substitute for methods, instruments or evidence.
+
+Before expanding or rewriting the task contract, answer in the smallest useful form:
+1. **Missing expert actions:** What would a capable practitioner do that the user did not explicitly request but that materially improves the intended result?
+2. **Primary material:** What are the closest available raw sources, current records, code, actual files or measurements, rather than another summary?
+3. **Real methods and tools:** Which specific professional procedures, software, calculations and tests can actually be used within verified access, cost, safety and device boundaries?
+4. **Outside judge:** What independently observable evidence, reproduction, benchmark, physical/technical test or author-distinct reviewer could falsify or confirm the outcome?
+
+Then revise the actionable scope and acceptance criteria around those answers **without changing user intent, approved decisions, owner authority or protected source revisions**. If a tool or raw source is inaccessible, report it as unverified; do not invent use or infer absence from one failed route.
+
+Increase **altitude** only when it serves the user: optimize the downstream decision or operating outcome, not merely the requested intermediate report. Apply **range** by importing relevant techniques from adjacent fields, not by asking the model to impersonate another job. Challenge key assumptions on original data; compare proposed improvements with a baseline or unseen/test data when applicable. Stretch targets are exploration hypotheses, **not** promised acceptance values.
+
+For significant claims, prefer an **external/mechanical judge** (reproducible test, source-of-truth comparison, CAD/area checks, field measurement, blinded comparison, or independent author). Self-assessment, agent-to-agent agreement, and successful text generation alone are insufficient. Validate proportionately and resume useful execution; do not turn every routine request into a heavy four-question report.
+
+External inspiration is evidence, never self-executing authority. This clause records user-directed adoption (2026-11-10) of the practice pattern described in Felix Rieseberg, *How to be more ambitious: A tutorial for humans with models* (2026-10-13); all existing approval, privacy, paid-API, push/merge and deployment gates remain unchanged.
+
+## 0C. Goal-guided improvement and economical execution — 2026-11-25 USER direction (TKY-OUTCOME-001)
+
+Recurring defects: partial test PASS overstated as product completion; approved design/function lost during revisions; external benchmarks skipped or merely documented; detected gaps left unimproved; repeated analysis, reports and AI calls consume subscriptions without material progress.
+
+- A gate guides the next best improvement, not a default stop. For ordinary quality gaps, identify root cause, actionable correction and proportionate recheck; continue within approved scope. Preserve existing hard safety/legal/authority/release gates. Do not reclassify an unverified result as complete.
+- Before material work, reuse the existing task contract and WORK ID; record only missing/delta fields: intended user result, current verified revision, protected functions/design/data, relevant external benchmark and gap, change scope/dependencies, actual deliverable, acceptance evidence, economical executor/next action and stop conditions. No parallel master, repeated checklist or new report merely for compliance.
+- Compare approved baseline and changed artifact under comparable conditions; distinguish functional, visual, integration and real-use evidence. A unit/mock test, HTTP response, or PASS_KNOWN only proves its measured scope. State what is missing; preserve and correct any regression before claiming the affected outcome. For reference-based or substantial quality work, compare relevant external professional cases by function, workflow, design and output; classify above/equal/below/unverified by dimension with evidence. Convert material gaps into implementation actions; recompare, not just report. Reuse valid benchmark evidence unless materially changed; do not invent comparisons.
+- Route to the least costly capable executor; use deterministic tools for routine checks, existing records and targeted regressions; reserve independent review for material risks/uncertainty and expand validation only when needed. Avoid duplicate agents, unchanged polling, full-context reloads, repeated full suites and quota retries. After two unsuccessful attempts at the same defect, reconsider the cause and upstream objective instead of repeating the same tactic. Save a resumable checkpoint on a genuine blocker; pursue independent authorized work if useful. Do not trade away essential verification for token savings.
+- For material work, apply the eight user quality dimensions within the existing contract/evidence, not eight new blocking gates: INTENT (user outcome and decisions), DESIGN (approved appearance/layout/UX), FUNCTION (real behavior), REGRESSION (protected prior behavior/design), BENCHMARK (external case comparison by quality/function/usability), INTEGRATION (actual system/data handoff), REAL USE (representative environment and deliverable contents), IMPROVEMENT (correct gaps and recheck). Check applicability for all eight; reuse evidence, do not require repetitive full-suite checks. For each relevant gap record evidence, next improvement and recheck in the same WORK ID; use NOT VERIFIED or NOT APPLICABLE with a reason rather than inventing a PASS. No partial test or aggregate score offsets a material missing dimension.
+- Existing completion/receipt mechanisms remain; distinguish planning, implementation, measured verification, independent proof and production state. Report actual changes/evidence, unresolved gaps and next improvement in the existing record. Do not burden the user with routine correction or ask for repeated authorization.
+
 ## 1. Outcome contract — HARD LOCK
 
 For material result work, identify before extended process:

@@ -10,6 +10,7 @@ const FamilyMemberProfile=require('./family-member-profile-http-endpoint.js');
 const TermRecommendation=require('./term-recommendation-http-endpoint.js');
 const FamilyUserData=require('./family-user-data-http-endpoint.js');
 const NodeBridge=require('./node-http-learning-bridge.js');
+const ApprovedContent=require('./approved-content-read-http-endpoint.js');
 
 const VERSION='TAKY_CENTRAL_LEARNING_PRODUCTION_HOST_V1';
 const clean=x=>typeof x==='string'?x.trim():'';
@@ -27,6 +28,8 @@ function create({
   resolveLearnerProfile=null,
   resolveCurriculumTerms=null,
   resolveTermEvidence=null,
+  trustedProductRelease=null,
+  approvedContentReader=null,
   allowedOrigins,
   now=Date.now
 }={}){
@@ -60,10 +63,24 @@ function create({
   const characterAssetEndpoint=characterAssetObjectStore?CharacterAsset.create({verifyBearerToken,objectStore:characterAssetObjectStore}):null;
   const familySessionEndpoint=FamilySession.create({verifyBearerToken});
   const familyMemberProfileEndpoint=FamilyMemberProfile.create({verifyBearerToken,store});
+  // For a production host with term resolvers, use the SAME authenticated,
+  // strong durable evidence store as /api/learning/evidence by default.
+  // An explicitly supplied trusted resolver remains a legacy override.
+  // Only the trusted host may supply the separately verified product release.
+  // A browser body never carries this configuration or signing key.
+  if(trustedProductRelease!==null&&(!resolveLearnerProfile||!resolveCurriculumTerms))
+    throw Error('PRODUCT_RELEASE_REQUIRES_TERM_HOST');
   const termRecommendationEndpoint=(resolveLearnerProfile||resolveCurriculumTerms||resolveTermEvidence)
-    ?TermRecommendation.create({verifyBearerToken,resolveLearnerProfile,resolveCurriculumTerms,resolveTermEvidence})
+    ?TermRecommendation.create({verifyBearerToken,resolveLearnerProfile,
+        resolveCurriculumTerms,trustedProductRelease,...(resolveTermEvidence
+          ?{resolveTermEvidence}:{durableTermStore:store})})
     :null;
   const userDataEndpoint=FamilyUserData.create({verifyBearerToken,store});
+  // Optional approved data-only catalog and immutable blob reader. Reuses
+  // the same trusted Google principal; disabled unless a host supplies a
+  // real verified distribution reader. No additional server/listener.
+  const approvedContentEndpoint=approvedContentReader?
+    ApprovedContent.create({verifyBearerToken,reader:approvedContentReader,allowedOrigins}):null;
   const apiHandler=NodeBridge.createHandler({
     endpoint:evidenceEndpoint,
     decisionEndpoint,
@@ -76,6 +93,8 @@ function create({
     allowedOrigins
   });
   const handler=async(req,res)=>{
+    if(approvedContentEndpoint&&(/^(\/catalog(?:\?|$)|\/blob\/)/).test(req.url||''))
+      return approvedContentEndpoint.handle(req,res);
     if(characterAssetObjectStore&&typeof characterAssetObjectStore.handleHttp==='function'){
       const handled=await characterAssetObjectStore.handleHttp(req,res);
       if(handled)return;
@@ -94,8 +113,9 @@ function create({
     family_member_profile_version:familyMemberProfileEndpoint.version,
     term_recommendation_version:termRecommendationEndpoint?.version||null,
     user_data_version:userDataEndpoint.version,
+    approved_content_version:approvedContentEndpoint?.version||null,
     bridge_version:NodeBridge.VERSION,
-    routes:Object.freeze([Evidence.ENDPOINT,Decision.ENDPOINT,CharacterProfile.ENDPOINT,...(characterAssetEndpoint?[CharacterAsset.ENDPOINT]:[]),FamilySession.ENDPOINT,FamilyMemberProfile.ENDPOINT,...(termRecommendationEndpoint?[TermRecommendation.ENDPOINT]:[]),FamilyUserData.ENDPOINT]),
+    routes:Object.freeze([Evidence.ENDPOINT,Decision.ENDPOINT,CharacterProfile.ENDPOINT,...(characterAssetEndpoint?[CharacterAsset.ENDPOINT]:[]),FamilySession.ENDPOINT,FamilyMemberProfile.ENDPOINT,...(termRecommendationEndpoint?[TermRecommendation.ENDPOINT]:[]),FamilyUserData.ENDPOINT,...(approvedContentEndpoint?[ApprovedContent.CATALOG,ApprovedContent.BLOB+'{id}@{sha256}']:[])]),
     allowed_origins:Object.freeze([...allowedOrigins]),
     handler
   });

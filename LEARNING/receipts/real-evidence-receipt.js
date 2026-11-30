@@ -69,6 +69,9 @@ function issueBatchReceipt(evidence=[],options={}){
     source_app:r.source_app,
     instrument_version:r.instrument_version,
     verified_outcome:r.verified_outcome,
+    ...(options.digest_version!==1&&r.interaction_mode!==undefined?{interaction_mode:r.interaction_mode}:{}),
+    ...(options.digest_version!==1&&r.assisted!==undefined?{assisted:r.assisted}:{}),
+    ...(options.digest_version!==1&&r.assistance!==undefined?{assistance:r.assistance}:{}),
     verification_receipt_id:r.verification.receipt_id,
     verifier_type:r.verification.verifier_type,
     verifier_version:r.verification.verifier_version
@@ -91,6 +94,7 @@ function issueBatchReceipt(evidence=[],options={}){
       event_ids:rows.map(r=>r.event_id),
       verification_receipt_ids:rows.map(r=>r.verification.receipt_id),
       evidence_digest_sha256:eventDigest,
+      ...(options.digest_version!==1?{evidence_digest_version:2}:{}),
       raw_evidence_immutable:true
     },
     canonical_evidence:rows
@@ -99,10 +103,11 @@ function issueBatchReceipt(evidence=[],options={}){
 
 function validateBatchReceipt(receipt={},evidence=[]){
   const issues=[];
+  if(receipt.evidence_digest_version!==undefined&&receipt.evidence_digest_version!==2)issues.push('DIGEST_VERSION_INVALID');
   if(clean(receipt.authority)!=='REAL_LEARNING_EVIDENCE_RECEIPT')issues.push('AUTHORITY_INVALID');
   if(!clean(receipt.receipt_id))issues.push('RECEIPT_ID_REQUIRED');
   if(receipt.raw_evidence_immutable!==true)issues.push('RAW_IMMUTABILITY_REQUIRED');
-  const issued=issueBatchReceipt(evidence,{receipt_id:receipt.receipt_id,created_at:receipt.created_at});
+  const issued=issueBatchReceipt(evidence,{receipt_id:receipt.receipt_id,created_at:receipt.created_at,digest_version:receipt.evidence_digest_version||1});
   if(!issued.ok)return {ok:false,issues:[...issues,'EVIDENCE_REISSUE_FAILED'],detail:issued};
   if(issued.receipt.evidence_digest_sha256!==receipt.evidence_digest_sha256)issues.push('EVIDENCE_DIGEST_MISMATCH');
   if(JSON.stringify(issued.receipt.scope)!==JSON.stringify(receipt.scope))issues.push('SCOPE_MISMATCH');

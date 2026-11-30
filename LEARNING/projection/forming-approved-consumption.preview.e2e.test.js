@@ -118,6 +118,21 @@ try{
  const staleResult=previewBoundApproved(stale.prepared,stale.file,opts);
  assert.equal(staleResult.ok,false);
  assert.equal(staleResult.stage,'FORMING_RULESET');
+ // Rejected sources must remain rejected at the actual central entry point.
+ for(const [prepared,approval,authority] of [
+  [tampered,ref081.file,opts],
+  [stale.prepared,stale.file,opts],
+  [ref085.prepared,path.join(approvals,'missing.json'),opts],
+  [ref085.prepared,ref085.file,{...opts,independentAuthorityCheck:()=>false}]
+ ]){
+  const denied=Engine.previewBoundFormingTermRecommendations({prepared,
+   approval_record_path:approval,authority_options:authority,term_input:selectorInput});
+  assert.equal(denied.ok,false);
+  assert.notEqual(denied.app_consumer_notified,true);
+  assert.notEqual(denied.feedback_persisted,true);
+  assert.equal(Engine.validate(denied).ok,false);
+ }
+
  assert.ok(staleResult.issues.includes('RULESET_REVISION_MISMATCH'));
  const diff={before:x.pattern_ids,after:y.pattern_ids,
   removed:x.pattern_ids.filter(v=>!y.pattern_ids.includes(v)),

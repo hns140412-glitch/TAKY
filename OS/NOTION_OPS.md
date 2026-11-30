@@ -131,6 +131,19 @@ Rules:
 - An inaccessible material node SHALL remain explicit; do not infer its unseen contents. Source graph closure means every material node is dispositioned, not that every node was successfully retrieved.
 - Preserve the raw URL before normalization. URL normalization is comparison aid only and does not prove content identity.
 
+#### Aside Notion original-page recovery — validated path (2026-11-10)
+
+For a user-supplied Notion sharing link such as `https://app.notion.com/p/<32-hex-page-id>?source=copy_link`, preserve the **raw URL** and extract the page's exact **32-hex UUID** (format to 8-4-4-4-12 for the Aside Notion client). Reject ambiguous/invalid page IDs; do not invent one. This is identifier normalization for retrieval, **not** proof of content identity.
+
+Use the regular connected Notion fetch first if available. If it returns `object_not_found` or rejects the sharing URL, do not assume the source is missing or demand another screenshot. For the user's authorized, already-logged-in Aside profile on MAIN PC, use the existing Aside CLI's built-in **Notion skill**, not a generic web scrape:
+- Read `aside guide repl` and `aside skills show notion` (or installed equivalent) before first use.
+- Use `aside repl` with `notion.listAccounts()` to confirm the intended Notion workspace; select the appropriate account. If multiple accounts are present, do not silently switch identities.
+- `const client = await notion.getClient(); const block = await client.getBlock('<normalized-uuid>'); console.log(block.title); console.log(blockToMarkdown(block));` — adapt exact code to the installed skill and use read-only operations.
+- Verify that the **returned title and substantive body** match the requested link, then inspect material child/attachment/source links under Phase A. Record raw URL, normalized UUID, title, coverage and timestamp; never log session tokens, cookies or credentials.
+- The 2026-11-10 test succeeded for an `app.notion.com/p/...` link via `getBlock(uuid)` after the connector returned `NOT_FOUND` and `getBlock(full-app-url)` returned `InvalidNotionIdentifier`. Those failure signatures are **not** proof that the page is absent.
+
+Aside is a **bounded fallback**, not the default for every Notion link. Since MAIN PC memory is constrained, do not launch extra browser/CLI instances unnecessarily; after capturing/confirming the requested content, terminate only Aside app/daemon/MCP processes that are no longer needed and verify remaining count zero. Do not terminate other apps, and disclose any session still in use instead of force-closing unrelated work. Browser sessions/automatic behavior beyond the checked user profile are **UNVERIFIED**.
+
 #### Browser/runtime timeout fallback — HARD LOCK
 
 A browser/client-script/JavaScript initialization stall SHALL NOT consume unbounded review time or block the remaining source graph.

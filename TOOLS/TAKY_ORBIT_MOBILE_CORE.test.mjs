@@ -1,6 +1,6 @@
-// node TAKY_JARVIS_MOBILE_CORE.test.mjs — pure logic only (no Drive, no network).
+// node TAKY_ORBIT_MOBILE_CORE.test.mjs — pure logic only (no Drive, no network).
 import assert from 'node:assert/strict';
-import {pickQuestions, sanitizeRuleCard, sanitizeRelay, mergeOutbox, stripPaths, INBOX_SCHEMA, OUTBOX_SCHEMA, MAX_LINES} from './TAKY_JARVIS_MOBILE_CORE.mjs';
+import {pickQuestions, sanitizeRuleCard, sanitizeRelay, mergeOutbox, stripPaths, INBOX_SCHEMA, OUTBOX_SCHEMA, MAX_LINES} from './TAKY_ORBIT_MOBILE_CORE.mjs';
 
 const now = Date.parse('2026-11-15T07:30:00Z');
 const inbox = {schema: INBOX_SCHEMA, questions: [
@@ -43,16 +43,23 @@ for (let i = 0; i < 30; i++) box = mergeOutbox(box, [{id: 'MQ-20261115-1630' + S
 assert.equal(box.schema, OUTBOX_SCHEMA);
 assert.equal(box.answers.length, 20);
 assert.ok(Buffer.byteLength(JSON.stringify(box)) <= 40000);
-console.log('TAKY_JARVIS_MOBILE_CORE_PASS');
+console.log('TAKY_ORBIT_MOBILE_CORE_PASS');
 
 // Commands (2026-11-15)
 {
-  const {validateCommand, pickCommands, mergeResults} = await import('./TAKY_JARVIS_MOBILE_CORE.mjs');
+  const {validateCommand, pickCommands, mergeResults} = await import('./TAKY_ORBIT_MOBILE_CORE.mjs');
   const C = (id, action, params) => ({id, action, params, expiresAt: '2026-11-15T07:35:00Z'});
   assert.equal(validateCommand(C('MC-20261115-163000-abcd', 'recheck')).ok, true);
   assert.equal(validateCommand(C('MC-20261115-163000-abcd', 'run_usage_sync')).reason, 'NOT_ALLOWED_ON_MOBILE');   // L2 refused
   assert.equal(validateCommand(C('MC-20261115-163000-abcd', 'stop_runner')).reason, 'NOT_ALLOWED_ON_MOBILE');
   assert.equal(validateCommand(C('bad', 'recheck')).reason, 'BAD_ID');
+  // decide (2026-11-19 판단 카드): Work ID·결정값·확인·보류/반려 이유 검사
+  const D = p => validateCommand(C('MC-20261119-150000-abcd', 'decide', p));
+  assert.deepEqual(D({work_id: 'AGP-20261105-0011', verdict: 'APPROVE', note: '', confirmed: true}).params, {work_id: 'AGP-20261105-0011', verdict: 'APPROVE', note: ''});
+  assert.equal(D({work_id: 'AGP-20261105-0011', verdict: 'REJECT', note: '', confirmed: true}).reason, 'REASON_REQUIRED');
+  assert.equal(D({work_id: 'AGP-20261105-0011', verdict: 'APPROVE'}).reason, 'NOT_CONFIRMED');
+  assert.equal(D({work_id: '../x', verdict: 'APPROVE', confirmed: true}).reason, 'BAD_PARAMS');
+  assert.equal(D({work_id: 'AGP-20261105-0011', verdict: 'DEPLOY', confirmed: true}).reason, 'BAD_PARAMS');
   const okD = {to_role: 'USER', work_ids: ['AGW-20261105-0003'], rules: ['WAITING_USER'], confirmed: true};
   assert.deepEqual(validateCommand(C('MC-20261115-163000-abcd', 'dispatch', okD)).params, {to_role: 'USER', work_ids: ['AGW-20261105-0003'], rules: ['WAITING_USER']});
   assert.equal(validateCommand(C('MC-20261115-163000-abcd', 'dispatch', {...okD, confirmed: false})).reason, 'NOT_CONFIRMED');
@@ -66,5 +73,55 @@ console.log('TAKY_JARVIS_MOBILE_CORE_PASS');
   assert.deepEqual(pc.expired.map(t => t.id), ['MC-20261115-162000-cccc']);
   const mr = mergeResults({schema: OUTBOX_SCHEMA, answers: [{id: 'MQ-x'}]}, [{id: 'MC-20261115-163000-aaaa', state: 'DONE'}], 'T');
   assert.equal(mr.answers.length, 1); assert.equal(mr.results.length, 1); assert.equal(mr.pollerAt, 'T');
-  console.log('TAKY_JARVIS_MOBILE_COMMANDS_PASS');
+  console.log('TAKY_ORBIT_MOBILE_COMMANDS_PASS');
+}
+
+
+// Reboot/crash fault injection (in-memory copy stands in for a durable JSON
+// checkpoint). No Drive access, process kill, model call or live command.
+{
+  const {
+    commandLedgerStart, commandLedgerResult, commandLedgerRecover,
+    commandLedgerExcluded, commandLedgerPublished, pickCommands, mergeResults
+  } = await import('./TAKY_ORBIT_MOBILE_CORE.mjs');
+  const command = {id:'MC-20261123-195500-abcd', action:'dispatch',
+    params:{to_role:'USER',work_ids:['AGW-20261105-0003'],rules:['WAITING_USER'],confirmed:true},
+    expiresAt:'2026-11-23T11:30:00Z'};
+  const at=Date.parse('2026-11-23T11:00:00Z');
+  const copy = x => JSON.parse(JSON.stringify(x));
+  const newState = () => ({processed:{}});
+  const inbox = {commands:[command]};
+  // Crash before durable STARTED: not executed, safe to claim after restart.
+  assert.equal(pickCommands(inbox, {}, at).todo.length, 1);
+  // Crash immediately AFTER STARTED: unknown side effect; never auto-retry.
+  let s=newState();
+  commandLedgerStart(s, command, '2026-11-23T11:00:00Z');
+  s=copy(s);
+  const recovered=commandLedgerRecover(s,'2026-11-23T11:01:00Z');
+  assert.equal(recovered.changed,true);
+  assert.equal(recovered.pending[0].state,'NEEDS_RECONCILIATION');
+  assert.equal(pickCommands(inbox,commandLedgerExcluded(s),at).todo.length,0);
+  assert.throws(()=>commandLedgerStart(s,command),/ALREADY_CLAIMED/);
+  // After safe publication only, final processed watermark excludes replay.
+  commandLedgerPublished(s, [command.id], at);
+  assert.equal(pickCommands(inbox,commandLedgerExcluded(copy(s)),at).todo.length,0);
+  // Crash AFTER successful action but BEFORE Drive publish -> same receipt,
+  // no second execution and repeated uploads replace by id (not append).
+  s=newState();
+  commandLedgerStart(s,command);
+  const result={id:command.id,action:command.action,risk:'L1',state:'DONE',summary:'sent',at:'T'};
+  commandLedgerResult(s,result);
+  s=copy(s);
+  assert.deepEqual(commandLedgerRecover(s).pending[0],result);
+  let outbox=mergeResults({schema:OUTBOX_SCHEMA,answers:[]},[result],'T');
+  outbox=mergeResults(outbox,commandLedgerRecover(s).pending,'T2');
+  assert.equal(outbox.results.length,1);
+  commandLedgerPublished(s,[command.id],at);
+  assert.equal(Object.keys(s.commandJournal).length,0);
+  assert.equal(pickCommands(inbox,commandLedgerExcluded(copy(s)),at).todo.length,0);
+  // Faulty persisted ledger must stop rather than silently drop a command.
+  assert.throws(()=>commandLedgerRecover({commandJournal:{[command.id]:{phase:'???',action:'dispatch'}}}),/CORRUPT/);
+  assert.throws(()=>commandLedgerRecover({commandJournal:[]}),/CORRUPT/);
+  assert.throws(()=>commandLedgerResult({commandJournal:{}},result),/BAD_RESULT/);
+  console.log('TAKY_ORBIT_MOBILE_REBOOT_RECOVERY_12_ASSERTIONS_PASS');
 }

@@ -2,8 +2,7 @@
 name: netlify-router
 description: Route Netlify work to the one relevant archived official skill; never load the whole Netlify skill set.
 ---
-Official Netlify skill sources are preserved under `REFERENCE/CLAUDE_SKILLS/NETLIFY_OFFICIAL/`.
-Load only the single task-relevant `SKILL.md` from that directory.
+Official Netlify platform references remain preserved under `REFERENCE/CLAUDE_SKILLS/NETLIFY_OFFICIAL/`. Four Apache/MIT-compatible, pinned official task skills are now **installed** under `.claude/skills/netlify-config/`, `netlify-functions/`, `netlify-caching/` and `netlify-identity/` (Netlify MIT source). For these four use the installed `SKILL.md` first; for other primitives use the pre-existing archived source as reference and keep the adoption gate. Load only ONE relevant skill, never the whole set.
 
 Routing hints:
 - deploy / preview / branch deploy -> `netlify-deploy`

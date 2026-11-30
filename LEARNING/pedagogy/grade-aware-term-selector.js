@@ -93,21 +93,49 @@ function alignmentEligible(term,{allow_provisional=false}={}){
 
 function evidenceSummary(rows=[],termId=''){
   const ids=new Set([termId,`term:${termId}`]);
-  const relevant=(Array.isArray(rows)?rows:[]).filter(e=>{
+  let relevant=(Array.isArray(rows)?rows:[]).filter(e=>{
     const id=clean(e.term_id||e.learning_target_id||e.target_id);
     return ids.has(id);
   });
+  // Conflicting copies of an event cannot supply recovery credit.
+  const groups=new Map();
+  for(const e of relevant){const id=clean(e.event_id);if(id){if(!groups.has(id))groups.set(id,[]);groups.get(id).push(e);}}
+  relevant=relevant.filter(e=>!clean(e.event_id));
+  for(const copies of groups.values()){
+    copies.sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b)));
+    const wrongCopy=copies.find(e=>['WRONG','PASS','TIMEOUT'].includes(upper(e.result_type||e.result)));
+    relevant.push(wrongCopy||({...copies[0],_conflict:new Set(copies.map(e=>JSON.stringify(e))).size>1}));
+  }
+  relevant.sort((a,b)=>(Date.parse(a.observed_at||a.at)||0)-(Date.parse(b.observed_at||b.at)||0)||clean(a.event_id).localeCompare(clean(b.event_id)));
   let correct=0,wrong=0,assisted=0,recallCorrect=0,coreCorrect=0;
+  let activeWrong=0,activeAssisted=0,recoveryCorrect=0,lastIssueTime=null;
+  const acceptedRecoveryReceipts=new Set();
   let lastAt=null;
   for(const e of relevant){
     const result=upper(e.result_type||e.result);
     const mode=upper(e.interaction_mode||e.mode);
+    const when=Date.parse(e.observed_at||e.at);
     if(result==='CORRECT'){correct++;if(mode==='RECALL')recallCorrect++;if(mode==='CORE')coreCorrect++;}
-    if(['WRONG','PASS','TIMEOUT'].includes(result))wrong++;
-    if(e.assisted===true||result==='HINT_USED')assisted++;
+    if(['WRONG','PASS','TIMEOUT'].includes(result)){
+      wrong++;activeWrong++;recoveryCorrect=0;acceptedRecoveryReceipts.clear();lastIssueTime=when;
+    }
+    if(e.assisted===true||result==='HINT_USED'){
+      assisted++;activeAssisted++;recoveryCorrect=0;acceptedRecoveryReceipts.clear();lastIssueTime=when;
+    }
+    // Two later independent, receipt-backed, unassisted retrieval successes
+    // close active recovery, not the immutable history and never mastery.
+    if((activeWrong>0||activeAssisted>0)&&result==='CORRECT'&&['CORE','RECALL'].includes(mode)
+      &&clean(e.event_id)&&clean(e.verification_receipt_id)&&!e._conflict
+      &&!acceptedRecoveryReceipts.has(clean(e.verification_receipt_id))
+      &&e.assisted!==true&&(e.assisted===false||upper(e.assistance)==='UNASSISTED')
+      &&Number.isFinite(lastIssueTime)&&Number.isFinite(when)&&when>lastIssueTime){
+      acceptedRecoveryReceipts.add(clean(e.verification_receipt_id));
+      recoveryCorrect++;if(recoveryCorrect>=2){activeWrong=0;activeAssisted=0;}
+    }
     const at=clean(e.at||e.observed_at);if(at&&(!lastAt||at>lastAt))lastAt=at;
   }
-  return {count:relevant.length,correct,wrong,assisted,recallCorrect,coreCorrect,lastAt};
+  return {count:relevant.length,correct,wrong,assisted,recallCorrect,coreCorrect,lastAt,
+    active_wrong:activeWrong,active_assisted:activeAssisted,recovery_correct:recoveryCorrect};
 }
 
 function overlapsUnit(term={},unitContext=[]){
@@ -122,13 +150,13 @@ function scoreTerm(term,evidence,context={}){
   const overlap=overlapsUnit(term,context.unit_context||[]);
   if(overlap){score+=20+Math.min(10,overlap*3);reasons.push('UNIT_CONTEXT_MATCH');}
   if(evidence.count===0){score+=10;reasons.push('NEW_TERM');}
-  if(evidence.wrong>0){score+=Math.min(60,evidence.wrong*20);reasons.push('RECOVERY_NEEDED');}
-  if(evidence.assisted>0){score+=Math.min(30,evidence.assisted*10);reasons.push('ASSISTANCE_USED');}
+  if(evidence.active_wrong>0){score+=Math.min(60,evidence.active_wrong*20);reasons.push('RECOVERY_NEEDED');}
+  if(evidence.active_assisted>0){score+=Math.min(30,evidence.active_assisted*10);reasons.push('ASSISTANCE_USED');}
   if(evidence.recallCorrect>=2&&evidence.wrong===0){score-=18;reasons.push('RECALL_STABLE_DEPRIORITIZE');}
   else if(evidence.correct>0){score+=4;reasons.push('REINFORCE');}
   if(term.components.length>0&&term.hanja){score+=6;reasons.push('TERM_DECODER_READY');}
   else if(term.hanja){score+=2;reasons.push('HANJA_FORM_AVAILABLE');}
-  const priority=evidence.wrong>0||evidence.assisted>0?'RECOVERY':evidence.count===0?'DISCOVERY':'REINFORCE';
+  const priority=evidence.active_wrong>0||evidence.active_assisted>0?'RECOVERY':evidence.count===0?'DISCOVERY':'REINFORCE';
   return {score,priority,reasons};
 }
 
@@ -171,7 +199,12 @@ function toCard(term,patternPlan=null){
   };
 }
 
-function select(input={}){
+function select(input={},options={}){
+  const preview=options?.mode==='BOUND_FORMING_PREVIEW_ONLY'
+    && options.registry?.projection_scope?.mode==='BOUND_FORMING_PREVIEW_ONLY'
+    && options.registry?.projection_scope?.operational===false;
+  if(options?.mode && !preview)return {ok:false,reason:'INVALID_FORMING_PREVIEW_SCOPE',
+                                  selector_version:VERSION};
   const profile=input.learner_profile||{};
   const stage=parseSchoolStage(profile.school_stage||profile.schoolStage);
   if(!stage.ok)return {ok:false,reason:stage.reason,selector_version:VERSION};
@@ -189,7 +222,9 @@ function select(input={}){
     if(!ae.ok){rejected.alignment++;continue;}
     const evidence=evidenceSummary(input.term_evidence||[],term.term_id);
     const ranked=scoreTerm(term,evidence,input);
-    const patternPlan=PatternRouter.derive(term,{evidence_summary:evidence});
+    const patternPlan=preview
+      ?PatternRouter.derive(term,{evidence_summary:evidence},options.registry)
+      :PatternRouter.derive(term,{evidence_summary:evidence});
     if(patternPlan.recovery?.concept_gap===true&&!ranked.reasons.includes('MINING_PATTERN_CONCEPT_GAP')){
       ranked.reasons.push('MINING_PATTERN_CONCEPT_GAP');
     }
@@ -214,7 +249,8 @@ function select(input={}){
   return {
     ok:true,
     selector_version:VERSION,
-    authority:'TAKY_LEARNING_ENGINE_CORE',
+    authority:preview?'TAKY_LEARNING_PREVIEW_NOT_OPERATIONAL':'TAKY_LEARNING_ENGINE_CORE',
+    ...(preview?{preview_only:true,release_approved:false,learning_consumed:false}:{}),
     consumer_app:upper(input.consumer_app||'HIDE_SEEK'),
     learner_context:{school_stage:stage.school_stage,school_level:stage.school_level,grade:stage.grade},
     scope:{subject,semester:clean(input.semester)||null,unit_context:Array.isArray(input.unit_context)?input.unit_context:[]},

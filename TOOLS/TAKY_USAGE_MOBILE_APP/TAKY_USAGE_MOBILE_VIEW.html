@@ -24,13 +24,13 @@ button{background:white;border:1px solid #ccd2dc;padding:8px 12px;min-height:44p
 <header><h1>TAKY AI 사용량</h1><button onclick="load()">새로고침</button></header>
 <nav class="tabs" role="tablist" aria-label="화면 선택"><button class="tab" id="tabUsage" role="tab" aria-controls="list" aria-selected="true" onclick="show('usage')">사용량</button>
 <button class="tab" id="tabControl" role="tab" aria-controls="control" aria-selected="false" onclick="show('control')">관제판</button>
-<button class="tab" id="tabJarvis" role="tab" aria-controls="jarvis" aria-selected="false" onclick="show('jarvis')">자비스</button></nav>
+<button class="tab" id="tabOrbit" role="tab" aria-controls="orbit" aria-selected="false" onclick="show('orbit')">ORBIT</button></nav>
 <div id="status" role="status" aria-live="polite">사용량 확인 중…</div><main class="grid" id="list" role="tabpanel" aria-labelledby="tabUsage"></main><main class="grid" id="control" role="tabpanel" aria-labelledby="tabControl" hidden></main>
-<main id="jarvis" role="tabpanel" aria-labelledby="tabJarvis" hidden><section class="card">
-<h2>자비스에게 묻기</h2>
-<div class="line"><input id="jvQ" type="text" maxlength="200" placeholder="예: 지금 막힌 거 뭐야? · Claude 사용량 · AGW-… 어디까지" style="flex:1;min-width:0;font:inherit;padding:10px;border:1px solid #ccd2dc;border-radius:9px" aria-label="자비스에게 묻기"></div>
-<div class="line"><label class="label"><input id="jvDeep" type="checkbox"> Claude에게 깊게 (30초~)</label><button id="jvSend" onclick="jarvisSend()">묻기</button></div>
-<div class="meta">질문은 내 Drive 우편함에 저장되고, 사무실 PC의 자비스가 답합니다(보통 10~30초). 원문·경로는 PC 밖으로 나오지 않습니다.</div>
+<main id="orbit" role="tabpanel" aria-labelledby="tabOrbit" hidden><section class="card">
+<h2>ORBIT에게 묻기</h2>
+<div class="line"><input id="jvQ" type="text" maxlength="200" placeholder="예: 지금 막힌 거 뭐야? · Claude 사용량 · AGW-… 어디까지" style="flex:1;min-width:0;font:inherit;padding:10px;border:1px solid #ccd2dc;border-radius:9px" aria-label="ORBIT에게 묻기"></div>
+<div class="line"><label class="label"><input id="jvDeep" type="checkbox"> Claude에게 깊게 (30초~)</label><button id="jvSend" onclick="orbitSend()">묻기</button></div>
+<div class="meta">질문은 내 Drive 우편함에 저장되고, 사무실 PC의 ORBIT이 답합니다(보통 10~30초). 원문·경로는 PC 밖으로 나오지 않습니다.</div>
 <div id="jvAuth"></div>
 <div id="jvOut" aria-live="polite"></div></section></main>
 <footer>사용률과 잔여율을 구분합니다. 미관측 값은 0%가 아닌 '미확인'으로 표시합니다. 관제판은 읽기 전용 시험 자료입니다.</footer>
@@ -53,9 +53,9 @@ function meter(card,label,v,kind){
 let tab='usage',last=null;
 function show(t){
   tab=t;$('tabUsage').setAttribute('aria-selected',String(t==='usage'));$('tabControl').setAttribute('aria-selected',String(t==='control'));
-  if($('tabJarvis'))$('tabJarvis').setAttribute('aria-selected',String(t==='jarvis'));
-  $('list').hidden=t!=='usage';$('control').hidden=t!=='control';if($('jarvis'))$('jarvis').hidden=t!=='jarvis';
-  if(t==='jarvis')jvCheckAuth();
+  if($('tabOrbit'))$('tabOrbit').setAttribute('aria-selected',String(t==='orbit'));
+  $('list').hidden=t!=='usage';$('control').hidden=t!=='control';if($('orbit'))$('orbit').hidden=t!=='orbit';
+  if(t==='orbit')jvCheckAuth();
   if(last)status(last);
 }
 function status(answer){
@@ -64,22 +64,20 @@ function status(answer){
   const d=answer.data,okay=answer.synchronized,direct=answer.source==='LIVE_PC';
   if(tab==='control'){
     const c=d.controlCenter;
-    const st=!c?'관제판 자료 없음 (PC 동기화 미적용)':c.state==='OK'?'관제판 정상 수집':c.state==='PARTIAL'?'관제판 일부만 수집':'관제판 연결 불가';
-    s.className=c&&c.state==='OK'&&okay?'':'warn';
-    s.textContent=st+(okay?' · 자료 갱신 최근':' · 자료 갱신 지연')+(c&&c.observedAt?' | 수집: '+time(c.observedAt):'');
+    // 2026-11-17 USER: '지연·오래됨' 대신 마지막 측정 시각을 보인다.
+    const st=!c?'관제판 자료 없음 (PC 동기화 미적용)':c.state==='OK'?'관제판':c.state==='PARTIAL'?'관제판 일부만 수집':c.state==='STALE'?'관제판':'관제판 연결 불가';
+    s.className=c&&(c.state==='OK'||c.state==='STALE')&&direct?'':'warn';
+    s.textContent=(direct?'PC 직접 응답':'PC 연결 불가 · 저장된 자료')+' · '+st+(c?' 마지막 측정 '+(time(c.observedAt)||'미확인'):'');
     return;
   }
-  const monitored=(d.providers||[]).filter(p=>['Claude Code','Codex CLI','ElevenLabs'].includes(p.name));
-  const stale=monitored.filter(p=>p.fresh!==true).map(p=>p.name);
-  s.className=(direct&&okay&&stale.length===0)?'':'warn';
-  s.textContent=(direct?'PC 직접 응답':'PC 연결 불가 · 마지막 저장 자료')+
-    (okay?' · 자료 갱신 최근':' · 자료 갱신 지연')+
-    (stale.length?' · 사용량 자체 지연/미확인: '+stale.join(', '):' · 최근 사용량 관측')+
-    ' | 자료 생성: '+time(d.exportedAt);
+  // 공급자별 측정 시각 (가장 최신 하나로 전체를 대표하지 않는다 — Codex 검토 2026-11-17)
+  const seen=['Claude Code','Codex CLI'].map(n=>{const p=(d.providers||[]).find(x=>x.name===n);return n.split(' ')[0]+' '+(p&&time(p.observedAt)||'미측정');});
+  s.className=direct?'':'warn';
+  s.textContent=(direct?'PC 직접 응답':'PC 연결 불가 · 저장된 자료')+' · 마지막 측정 '+seen.join(' / ');
 }
 const STATE_KO={RUNNING:'실행 중',VERIFYING:'검증 중',WAITING_USER:'확인 대기',FAILED:'실패',VERIFIED:'검증됨',STALE:'지연',BLOCKED:'막힘',QUEUED:'대기열'};
 const PC_KO={OK:'정상',DELAYED:'수신 지연',LOST:'수신 끊김',WAITING:'측정 대기',NOT_CONNECTED:'미연결',ERROR:'측정 오류',UNKNOWN:'미확인'};
-// 관제탑·자비스 요약 카드 (2026-11-14). 건수·Work ID·규칙 이름·담당만 — 원문·경로·근거는 PC 밖으로 나오지 않는다.
+// 관제탑·ORBIT 요약 카드 (2026-11-14). 건수·Work ID·규칙 이름·담당만 — 원문·경로·근거는 PC 밖으로 나오지 않는다.
 function towerCard(t){
   const card=el('section','card');card.append(el('h2','','관제탑'+(t.state&&t.state!=='OK'?' · '+(t.state==='PARTIAL'?'일부만 수집':'수집 불가'):'')));
   const n=v=>typeof v==='number'?String(v):'미확인';
@@ -88,16 +86,31 @@ function towerCard(t){
     .forEach(([k,v,cls])=>{const c=el('span','chip'+(cls&&v?' '+cls:''),k+' '+n(v));chips.append(c);});
   card.append(chips);
   const res=el('div','meta');res.setAttribute('aria-live','polite');
+  // 판단 카드 (2026-11-19): 실제 질문 + 승인/보류/반려 + 메모. PC가 지금 판단 대기인지 다시 확인한 뒤 진행 기록에 전달만 한다.
+  if(Array.isArray(t.decisions)){const box=el('div','item');box.append(el('b','','지금 결정할 것 '+t.decisions.length+'건'));
+    if(!t.decisions.length)box.append(el('div','meta','사용자 판단을 기다리는 일 없음'));
+    t.decisions.forEach(d=>{const c=el('div','item');c.append(el('div','meta',[d.workId,d.title,d.ageH!=null?d.ageH+'시간째':'',d.held?'보류함':''].filter(Boolean).join(' · ')),el('b','',d.question||'(질문 문장 없음)'));
+      (d.points||[]).forEach((p,k)=>c.append(el('div','',(k+1)+'. '+p)));
+      const ta=el('textarea','');ta.rows=2;ta.placeholder='메모 (보류·반려는 이유 필수)';ta.style.width='100%';c.append(ta);
+      const out=el('div','meta');out.setAttribute('aria-live','polite');const line=el('div','line');
+      [['APPROVE','승인'],['HOLD','보류'],['REJECT','반려']].forEach(([v,lab])=>{const b=el('button','',lab);b.onclick=()=>{
+        const note=(ta.value||'').trim();if(v!=='APPROVE'&&note.length<2){out.className='meta warn';out.textContent='보류·반려는 이유를 2자 이상 적어 주세요';return;}
+        if(typeof confirm==='function'&&!confirm(d.workId+' '+lab+'으로 기록할까요?\n(진행 기록에 전달만 하고 파일 수정·배포는 하지 않습니다)'))return;
+        jvCmd('decide',{work_id:d.workId,verdict:v,note,confirmed:true},lab+' 기록',out,b);};line.append(b);});
+      c.append(line,out);box.append(c);});
+    if(t.reclassified)box.append(el('div','meta','AI 회신 대기로 옮김 '+t.reclassified+'건 (내 몫 아님)'));
+    if(t.aiUnread&&t.aiUnread.count)box.append(el('div','meta','AI에게 보낸 요청 중 아직 안 읽힘 '+t.aiUnread.count+'건 · 가장 오래된 것 '+t.aiUnread.maxDays+'일'));
+    card.append(box);}
   (t.topRed||[]).forEach(r=>{const i=el('div','item');i.append(el('b','',r.rule||'빨강'),el('div','',[r.workId,r.owner?'담당 '+r.owner:''].filter(Boolean).join(' · ')));
     if(r.ruleKey&&r.owner){const b=el('button','','담당에게 보내기');b.onclick=()=>{
       if(typeof confirm==='function'&&!confirm((r.owner)+'에게 보낼까요?\n'+(r.workId||'')+' · '+(r.rule||r.ruleKey)+'\n(PC가 지금 관제 예외를 다시 확인한 뒤 보냅니다)'))return;
       jvCmd('dispatch',{to_role:r.owner,work_ids:r.workId?[r.workId]:[],rules:[r.ruleKey],confirmed:true},'담당에게 보내기',res,b);};i.append(b);}
     card.append(i);});
   const acts=el('div','line');
-  [['recheck','다시 점검'],['brain_run','자비스 실행'],['knowledge_refresh','색인 갱신']].forEach(([a,lab])=>{const b=el('button','',lab);b.onclick=()=>jvCmd(a,null,lab,res,b);acts.append(b);});
+  [['recheck','다시 점검'],['brain_run','ORBIT 실행'],['knowledge_refresh','색인 갱신']].forEach(([a,lab])=>{const b=el('button','',lab);b.onclick=()=>jvCmd(a,null,lab,res,b);acts.append(b);});
   card.append(acts,res);
-  if(t.brief){const i=el('div','item');i.append(el('b','','자비스 브리핑'),el('div','',t.brief.summary||('막힘 '+n(t.brief.blocked)+' · 변화 '+n(t.brief.changed)+' · 대기 '+n(t.brief.waiting))));card.append(i);}
-  if(t.promotion){const i=el('div','item');i.append(el('b','','자비스 승격 대기 '+n(t.promotion.waiting)),el('div','','추천 승격 '+n(t.promotion.recPromote)+' · 추천 거절 '+n(t.promotion.recReject)+' (승격은 PC 대시보드에서)'));card.append(i);}
+  if(t.brief){const i=el('div','item');i.append(el('b','','ORBIT 브리핑'),el('div','',t.brief.summary||('막힘 '+n(t.brief.blocked)+' · 변화 '+n(t.brief.changed)+' · 대기 '+n(t.brief.waiting))));card.append(i);}
+  if(t.promotion){const i=el('div','item');i.append(el('b','','ORBIT 승격 대기 '+n(t.promotion.waiting)),el('div','','추천 승격 '+n(t.promotion.recPromote)+' · 추천 거절 '+n(t.promotion.recReject)+' (승격은 PC 대시보드에서)'));card.append(i);}
   if(t.relay){const r=t.relay;const i=el('div','item');
     const d=el('div',!r.ok&&r.usageWeekPct>=90?'warn':'',[r.model?'모델 '+r.model:'',r.usageWeekPct!=null?'주간 사용 '+r.usageWeekPct+'%':'',r.usage5hPct!=null?'5시간 '+r.usage5hPct+'%':'',r.runnerAlive?'렌더 실행기 응답':'렌더 실행기 응답 없음'].filter(Boolean).join(' · '));
     i.append(el('b','','Claude 중계 '+(r.ok?'사용 가능':'멈춤')),d);card.append(i);}
@@ -142,19 +155,19 @@ function render(answer){
       card.append(el('div','meta',(t.name||'팀')+' 월간 기본량: '+
         (t.monthlyUsed==null?'미확인':t.monthlyUsed)+' / '+(t.monthlyIncluded==null?'미확인':t.monthlyIncluded)));
     });
-    const detail=p.observedAt?'관측: '+time(p.observedAt):'공식 사용량 미관측';
-    card.append(el('div','meta',detail+(p.fresh===false?' · 이전 기록':'')));list.append(card);
+    const detail=p.observedAt?'마지막 측정 '+(time(p.observedAt)||'미확인'):'공식 사용량 미관측';
+    card.append(el('div','meta',detail));list.append(card);
   });
 }
 // 원격 승인 (2026-11-16): 새 권한(Drive 쓰기)이 필요하면 Google 승인 링크를 보여 준다. 승인은 Google 화면에서 소유자가 한다.
 function jvCheckAuth(){
   const box=$('jvAuth');if(!box)return;
   try{google.script.run.withSuccessHandler(a=>{box.replaceChildren();
-    if(a&&a.ok&&a.required&&a.url){const d=el('div','item');d.append(el('b','warn','권한 승인이 한 번 필요해요'),el('div','','자비스 우편함에 질문을 쓰려면 Drive 쓰기 권한이 필요합니다. 아래를 눌러 Google 화면에서 허용한 뒤, 이 앱을 새로고침하세요.'));
+    if(a&&a.ok&&a.required&&a.url){const d=el('div','item');d.append(el('b','warn','권한 승인이 한 번 필요해요'),el('div','','ORBIT 우편함에 질문을 쓰려면 Drive 쓰기 권한이 필요합니다. 아래를 눌러 Google 화면에서 허용한 뒤, 이 앱을 새로고침하세요.'));
       const l=document.createElement('a');l.href=a.url;l.target='_blank';l.rel='noopener';l.textContent='Google에서 권한 승인하기';l.className='value';d.append(l);box.append(d);}
-  }).withFailureHandler(()=>{}).jarvisAuth();}catch(e){}
+  }).withFailureHandler(()=>{}).orbitAuth();}catch(e){}
 }
-// 휴대폰 명령 (2026-11-15): L0(다시 점검·자비스 실행·색인 갱신) + L1(담당에게 보내기, 확인창). 결과는 3초마다 확인.
+// 휴대폰 명령 (2026-11-15): L0(다시 점검·ORBIT 실행·색인 갱신) + L1(담당에게 보내기, 확인창). 결과는 3초마다 확인.
 function jvCmd(action,params,label,out,btn){
   if(btn)btn.disabled=true;out.className='meta';out.textContent=label+': 보내는 중…';
   google.script.run.withSuccessHandler(r=>{
@@ -165,14 +178,14 @@ function jvCmd(action,params,label,out,btn){
         out.textContent=label+': '+({DONE:'완료',REJECTED:'거부',FAILED:'실패',EXPIRED:'만료'}[s]||s)+' · '+(x.result.summary||'')+' · '+sec+'초';return;}
       if(sec>300){if(btn)btn.disabled=false;out.className='meta warn';out.textContent=label+': 아직 결과 없음 — 사무실 PC가 꺼져 있을 수 있어요';return;}
       out.textContent=label+': PC 처리 기다리는 중… '+sec+'초';setTimeout(poll,3000);
-    }).withFailureHandler(()=>setTimeout(poll,5000)).jarvisCommandResult(r.id);
+    }).withFailureHandler(()=>setTimeout(poll,5000)).orbitCommandResult(r.id);
     setTimeout(poll,3000);
-  }).withFailureHandler(()=>{if(btn)btn.disabled=false;out.className='meta error';out.textContent=label+': 네트워크 오류';}).jarvisCommand(action,params);
+  }).withFailureHandler(()=>{if(btn)btn.disabled=false;out.className='meta error';out.textContent=label+': 네트워크 오류';}).orbitCommand(action,params);
 }
-// 자비스 우편함 (2026-11-15): 질문 → jarvisAsk(Drive 우편함) → 3초마다 jarvisAnswer. 실행 버튼 없음(질문·답만).
+// ORBIT 우편함 (2026-11-15): 질문 → orbitAsk(Drive 우편함) → 3초마다 orbitAnswer. 실행 버튼 없음(질문·답만).
 let jvTimer=null;
 function jvShow(title,lines,cls){const o=$('jvOut');o.replaceChildren();const c=el('div','item');c.append(el('b',cls||'',title));(lines||[]).forEach(l=>c.append(el('div','',l)));o.append(c);}
-function jarvisSend(){
+function orbitSend(){
   const q=($('jvQ').value||'').trim();if(!q)return;const deep=$('jvDeep').checked;$('jvSend').disabled=true;
   jvShow('보내는 중…',[q]);
   google.script.run.withSuccessHandler(r=>{
@@ -181,12 +194,12 @@ function jarvisSend(){
     const poll=()=>google.script.run.withSuccessHandler(a=>{
       const sec=Math.round((Date.now()-t0)/1000);
       if(a&&a.ok&&a.answer){$('jvSend').disabled=false;const x=a.answer;
-        jvShow((x.title||'자비스 답')+' · '+sec+'초'+(x.source==='claude'?' (Claude)':''),(x.lines||[]).concat(x.evidenceCount?['근거 '+x.evidenceCount+'건 — PC 대시보드에서']:[]),x.state==='DONE'?'':'warn');return;}
+        jvShow((x.title||'ORBIT 답')+' · '+sec+'초'+(x.source==='claude'?' (Claude)':''),(x.lines||[]).concat(x.evidenceCount?['근거 '+x.evidenceCount+'건 — PC 대시보드에서']:[]),x.state==='DONE'?'':'warn');return;}
       if(sec*1000>limit){$('jvSend').disabled=false;jvShow('아직 답이 없어요 · '+sec+'초',['사무실 PC가 꺼져 있거나 바쁠 수 있어요. 잠시 뒤 다시 물어 보세요.'],'warn');return;}
-      jvShow('자비스가 답하는 중… '+sec+'초',[q]);jvTimer=setTimeout(poll,3000);
-    }).withFailureHandler(()=>{jvTimer=setTimeout(poll,5000)}).jarvisAnswer(r.id);
+      jvShow('ORBIT이 답하는 중… '+sec+'초',[q]);jvTimer=setTimeout(poll,3000);
+    }).withFailureHandler(()=>{jvTimer=setTimeout(poll,5000)}).orbitAnswer(r.id);
     jvTimer=setTimeout(poll,3000);
-  }).withFailureHandler(()=>{$('jvSend').disabled=false;jvShow('보내지 못함',['네트워크 오류'],'error');}).jarvisAsk(q,deep);
+  }).withFailureHandler(()=>{$('jvSend').disabled=false;jvShow('보내지 못함',['네트워크 오류'],'error');}).orbitAsk(q,deep);
 }
 function load(){
   $('status').className='';$('status').textContent='사용량 확인 중…';
