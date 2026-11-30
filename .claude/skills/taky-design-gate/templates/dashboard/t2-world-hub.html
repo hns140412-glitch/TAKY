@@ -14,38 +14,113 @@
 }
 *{box-sizing:border-box}
 body{margin:0;background:var(--sky);color:var(--ink);font:500 17px/1.45 var(--font);word-break:keep-all}
-.stage{min-height:100vh;display:grid;grid-template-rows:auto 1fr auto;gap:12px;padding:20px 16px calc(20px + env(safe-area-inset-bottom,0px));max-width:1180px;margin:0 auto}
+.stage{min-height:100vh;display:grid;grid-auto-rows:auto;align-content:start;gap:12px;padding:20px 16px calc(20px + env(safe-area-inset-bottom,0px));max-width:1180px;margin:0 auto}
 .top{display:flex;justify-content:space-between;align-items:center}
 .who{font-size:20px;font-weight:700}
 .lanterns{font-size:15px;color:var(--sub);font-variant-numeric:tabular-nums}
-.map{width:100%;height:auto;max-height:68vh}
+.map{width:100%;height:auto;max-height:50vh;justify-self:center}
 .zone text{font:700 20px var(--font);fill:var(--ink)}
 .zone .n{font:500 15px var(--font);fill:var(--sub)}
 .zone:focus-visible circle.ring{stroke:var(--ink);stroke-width:4}
-.go{justify-self:center;min-height:64px;min-width:260px;padding:0 32px;border:0;border-radius:32px;background:var(--lit);color:var(--white);font:700 20px var(--font)}
+.go{justify-self:center;min-height:64px;width:min(100%,320px);min-width:0;padding:0 32px;border:0;border-radius:32px;background:var(--lit);color:var(--ink);font:700 20px var(--font)}
 .go:focus-visible{outline:4px solid var(--ink);outline-offset:3px}
 .note{font-size:13px;color:var(--sub);text-align:center;margin:0}
+[hidden]{display:none!important}
+.map{display:block}
+.zone.is-selected circle.ring{stroke:var(--ink);stroke-width:5}
+.places{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.places button,.back{min-height:54px;padding:8px;border:1px solid var(--sea);border-radius:10px;color:var(--ink);background:var(--white);font:inherit}
+.places button[aria-pressed=true]{border:3px solid var(--ink);font-weight:700}
+.places button small{display:block;font-size:13px}
+.places button:focus-visible,.back:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.place-info{background:var(--white);border-radius:12px;padding:12px 16px}
+.place-info p{margin:4px 0}
+.place-info h2{margin:0;font-size:20px}
+.zone{cursor:pointer}.zone-hit{fill:transparent;pointer-events:all}.go:disabled{opacity:.65}
+@media(min-width:700px){.places{grid-template-columns:repeat(4,minmax(0,1fr))}}
+
+.map-region{min-width:0;display:grid;align-items:center}.map{max-height:none}
+.map-kicker{font-size:14px;color:var(--sub);display:block;font-weight:500}
+.guide{min-width:0;display:grid;align-content:start}.guide-main{display:grid;gap:12px}
+.landmark{pointer-events:none}.ring{transition:stroke-width 140ms ease,stroke 140ms ease}
+.go:active:not(:disabled),.places button:active,.back:active{transform:scale(.98)}
+.go,.places button,.back{transition:transform 100ms ease}
+@media(min-width:900px){
+ .stage{grid-template-columns:minmax(0, 2fr) minmax(300px,1fr);gap:20px;padding:24px}
+ .top,.note{grid-column:1/-1}
+ .map-region{align-self:start}.guide{align-self:center}
+ .places{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .go{width:100%;justify-self:stretch}.place-info{padding:18px}
+}
+@media(prefers-reduced-motion:reduce){.ring,.go,.places button,.back{transition:none}.go:active,.places button:active,.back:active{transform:none}}
+@media(max-width:600px){.map .zone text{display:none}.map-help{display:block}}
+@media(min-width:601px){.map-help{display:none}}
+.map-help{font-size:14px;color:var(--sub);margin:8px 0;text-align:center}
 </style>
 </head>
 <body>
 <div class="stage">
-  <div class="top"><span class="who">하늘 탐험대</span><span class="lanterns">등불 7 / 12</span></div>
-  <svg class="map" viewBox="0 0 800 520" role="group" aria-label="탐험 섬 지도">
+  <div class="top"><span class="who">하늘 탐험대 <small class="map-kicker">오늘의 탐험 지도</small></span><span class="lanterns">등불 7 / 12</span></div>
+  <div class="map-region"><svg class="map" viewBox="0 0 800 520" role="img" aria-label="탐험 섬 지도: 소리 숲, 한글 언덕, 종이 공방, 별빛 등대">
     <rect width="800" height="520" fill="#1d87a8" rx="24"/>
     <path d="M120 300 C 90 180 230 90 380 110 C 540 80 700 170 680 300 C 670 420 520 470 390 450 C 240 470 140 410 120 300 Z" fill="#fff8ec"/>
     <path d="M170 300 C 160 210 260 150 380 160 C 520 145 630 210 620 300 C 610 390 500 420 390 410 C 270 420 180 380 170 300 Z" fill="#cfe8c4"/>
+    <g aria-hidden="true" fill="none" stroke="#fff8ec" stroke-width="3" opacity=".7">
+      <path d="M45 108 q18 -10 36 0 t36 0 M666 70 q18 -10 36 0 t36 0 M38 442 q18 -10 36 0 t36 0 M670 385 q18 -10 36 0 t36 0"/>
+    </g>
+    <g aria-hidden="true" fill="#fff8ec" opacity=".85"><circle cx="130" cy="116" r="5"/><circle cx="650" cy="405" r="5"/><circle cx="712" cy="142" r="4"/></g>
+    <g aria-hidden="true" fill="#fff8ec" stroke="#4a6066" stroke-width="2" stroke-linejoin="round">
+      <path d="M154 306 Q174 285 195 306 Q181 324 154 306Z M272 210 Q292 190 314 210 Q293 228 272 210Z"/>
+      <path d="M485 178 l20 -16 20 16 v25 h-40z M492 186 h26 M502 203 v-13" />
+      <path d="M584 376 l21 -21 21 21 -21 13z M605 355 v34" />
+    </g>
+    <g aria-hidden="true" fill="#cfe8c4" stroke="#4a6066" stroke-width="2">
+      <path d="M185 238 l16 -34 16 34z M210 231 l16 -35 16 35z M590 174 l16 -35 16 35z M614 184 l16 -36 16 36z"/>
+      <path d="M300 183 q35 -36 70 0 M390 180 q30 -32 60 0" fill="none"/>
+    </g>
     <path d="M250 330 Q 330 260 400 300 T 560 250" stroke="#0f2e36" stroke-width="3" stroke-dasharray="6 8" fill="none"/>
-    <g class="zone" tabindex="0" role="button" aria-label="소리 숲, 등불 3개 중 3개">
-      <circle class="ring" cx="250" cy="330" r="44" fill="#e8743b"/><text x="250" y="400" text-anchor="middle">소리 숲</text><text class="n" x="250" y="424" text-anchor="middle">3 / 3</text></g>
-    <g class="zone" tabindex="0" role="button" aria-label="한글 언덕, 등불 3개 중 2개">
-      <circle class="ring" cx="400" cy="300" r="44" fill="#e8743b" fill-opacity=".7"/><text x="400" y="370" text-anchor="middle">한글 언덕</text><text class="n" x="400" y="394" text-anchor="middle">2 / 3</text></g>
-    <g class="zone" tabindex="0" role="button" aria-label="종이 공방, 등불 3개 중 2개">
-      <circle class="ring" cx="560" cy="250" r="44" fill="#e8743b" fill-opacity=".7"/><text x="560" y="320" text-anchor="middle">종이 공방</text><text class="n" x="560" y="344" text-anchor="middle">2 / 3</text></g>
-    <g class="zone" tabindex="0" role="button" aria-label="별빛 등대, 아직 안 가 봤어요">
-      <circle class="ring" cx="470" cy="440" r="34" fill="#ffffff" stroke="#0f2e36" stroke-width="2" stroke-dasharray="4 6"/><text x="580" y="440" text-anchor="start">별빛 등대</text><text class="n" x="580" y="464" text-anchor="start">새 장소</text></g>
-  </svg>
-  <button class="go" type="button">오늘 탐험 시작</button>
-  <p class="note">템플릿 예시 · 그림 자리는 승인된 월드 일러스트로 교체</p>
+    <g class="zone" aria-hidden="true">
+      <circle class="zone-hit" cx="250" cy="330" r="62"/><circle class="ring" cx="250" cy="330" r="44" fill="#e8743b"/><g class="landmark" transform="translate(250 330)" fill="#fff8ec" stroke="#0f2e36" stroke-width="2.5" stroke-linejoin="round"><path d="M-23 12 L-10 -22 3 12 Z M-6 12 L7 -29 20 12 Z"/><path d="M-10 12v8 M7 12v8" fill="none"/><path d="M19 -15 q13 7 0 14 M24 -24 q23 14 0 29" fill="none" stroke-linecap="round"/></g><text x="250" y="400" text-anchor="middle">소리 숲</text><text class="n" x="250" y="424" text-anchor="middle">3 / 3</text></g>
+    <g class="zone" aria-hidden="true">
+      <circle class="zone-hit" cx="400" cy="300" r="62"/><circle class="ring" cx="400" cy="300" r="44" fill="#e8743b" fill-opacity=".7"/><g class="landmark" transform="translate(400 300)"><rect x="-27" y="-23" width="54" height="46" rx="8" fill="#fff8ec" stroke="#0f2e36" stroke-width="2.5"/><path d="M-16 -11 v21 h16 M6 -11 v21 M6 -1 h13" fill="none" stroke="#0f2e36" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/></g><text x="400" y="370" text-anchor="middle">한글 언덕</text><text class="n" x="400" y="394" text-anchor="middle">2 / 3</text></g>
+    <g class="zone" aria-hidden="true">
+      <circle class="zone-hit" cx="560" cy="250" r="62"/><circle class="ring" cx="560" cy="250" r="44" fill="#e8743b" fill-opacity=".7"/><g class="landmark" transform="translate(560 250)" fill="#fff8ec" stroke="#0f2e36" stroke-width="2.5" stroke-linejoin="round"><path d="M-27 20 L0 -25 27 20 0 9 Z"/><path d="M0 -25V9L-27 20 M0 9 L27 20" fill="none"/></g><text x="560" y="320" text-anchor="middle">종이 공방</text><text class="n" x="560" y="344" text-anchor="middle">2 / 3</text></g>
+    <g class="zone" aria-hidden="true">
+      <circle class="zone-hit" cx="470" cy="440" r="62"/><circle class="ring" cx="470" cy="440" r="34" fill="#ffffff" stroke="#0f2e36" stroke-width="2" stroke-dasharray="4 6"/><g class="landmark" transform="translate(470 440)" fill="#fff8ec" stroke="#0f2e36" stroke-width="2.5" stroke-linejoin="round"><path d="M-12 20 L-8 -11 H8 L12 20 Z M-14 -11 L0 -24 14 -11 Z"/><path d="M-7 1H7 M-9 10H9 M-18 21H18" fill="none"/><rect x="-3" y="10" width="6" height="10" fill="#0f2e36"/></g><rect x="525" y="414" width="148" height="62" rx="12" fill="#fff8ec"/><text x="599" y="439" text-anchor="middle">별빛 등대</text><text class="n" x="599" y="463" text-anchor="middle">준비 중</text></g>
+  </svg><p class="map-help">장소 이름은 오른쪽 또는 아래 버튼에서 골라 주세요.</p></div>
+  <div class="guide" id="guide"><div class="guide-main" id="guideMain">
+  <div class="places" id="places" role="group" aria-label="탐험 장소 선택">
+    <button type="button" data-place="0" aria-pressed="false">소리 숲<small>등불 3 / 3</small></button>
+    <button type="button" data-place="1" aria-pressed="true">한글 언덕<small>등불 2 / 3 · 추천</small></button>
+    <button type="button" data-place="2" aria-pressed="false">종이 공방<small>등불 2 / 3</small></button>
+    <button type="button" data-place="3" aria-pressed="false">별빛 등대<small>아직 준비 중</small></button>
+  </div>
+  <section class="place-info" aria-labelledby="placeName">
+    <h2 id="placeName">한글 언덕</h2><p id="placeHint" role="status">글자와 소리를 연결해 보는 활동이에요.</p>
+  </section>
+  <button class="go" id="go" type="button" aria-describedby="placeHint">한글 언덕 미리 보기</button>
+  </div>
+  <section class="place-info" id="placePreview" hidden aria-labelledby="placePreviewTitle">
+    <h2 id="placePreviewTitle" tabindex="-1"></h2><p id="activityPreview"></p><p>활동 안내 예시예요. 아직 학습을 시작하지 않았고 등불·진도는 바뀌지 않아요.</p>
+    <button class="back" id="back" type="button">지도로 돌아가기</button>
+  </section></div>
+  <p class="note">템플릿 예시 · 지도 또는 장소 버튼으로 선택 · 실제 학습 연결 없음</p>
 </div>
+<script>
+(() => {
+ const $=id=>document.getElementById(id),buttons=[...document.querySelectorAll('[data-place]')],zones=[...document.querySelectorAll('.zone')];
+ const names=['소리 숲','한글 언덕','종이 공방','별빛 등대'];
+ const activities=['소리를 듣고 같은 소리를 찾아보는 활동이에요.','글자와 소리를 연결해 보는 활동이에요.','종이를 접고 어떤 모양이 되는지 살펴보는 활동이에요.','이 예시 장소는 아직 준비 중이에요. 다른 장소를 골라 주세요.'];
+ const previews=['어떤 소리가 같은지 생각해 봐요.','어떤 글자가 어떤 소리를 내는지 생각해 봐요.','접기 전과 후의 모양이 어떻게 달라질지 생각해 봐요.',''];
+ let selected=1;
+ function select(i){selected=i;buttons.forEach((b,k)=>b.setAttribute('aria-pressed',String(k===i)));zones.forEach((z,k)=>z.classList.toggle('is-selected',k===i));
+ $('placeName').textContent=names[i];$('placeHint').textContent=activities[i];
+ $('go').textContent=i===3?'아직 갈 수 없어요':names[i]+' 미리 보기';$('go').disabled=i===3;$('placePreview').hidden=true;$('guideMain').hidden=false;}
+ buttons.forEach((b,i)=>b.addEventListener('click',()=>select(i)));zones.forEach((z,i)=>z.addEventListener('click',()=>select(i)));
+ $('go').addEventListener('click',()=>{if(selected===3)return;$('placePreviewTitle').textContent=names[selected]+' 활동 미리 보기';$('activityPreview').textContent=previews[selected];$('guideMain').hidden=true;$('placePreview').hidden=false;$('placePreviewTitle').focus();});
+ $('back').addEventListener('click',()=>{$('placePreview').hidden=true;$('guideMain').hidden=false;buttons[selected].focus();});
+ select(1);
+})();
+</script>
 </body>
 </html>

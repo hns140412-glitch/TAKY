@@ -169,9 +169,21 @@ def judge(spec: dict, render: dict) -> dict:
     subs["HARNESS_HEALTH"] = {"status": "PASS", "findings": []}
     subs["SPEC_LINT"] = {"status": spec["status"], "findings": spec["findings"]}
     vps = render["viewports"]
+    required = [v["id"] for v in render.get("declared_viewports", vps)]
+    rendered = [v["id"] for v in vps]
+    missing = [key for key in required if key not in rendered]
+    if not required or missing or len(set(rendered)) != len(rendered) or set(rendered) != set(required):
+        subs["HARNESS_HEALTH"] = {"status": "HOLD", "cause_class": "HARNESS",
+                                  "findings": ["VIEWPORT_RENDER_COVERAGE_MISMATCH"]}
+        for k in SUB_ORDER[1:]:
+            subs[k] = {"status": "UNKNOWN", "findings": ["render coverage incomplete"]}
+        subs["SPEC_LINT"] = {"status": spec["status"], "findings": spec["findings"]}
+        subs["TARGET_RENDER"].update({"required_viewports": required, "missing_viewports": missing,
+                                      "screenshots": {v["id"]: v["screenshot_sha256"] for v in vps}})
+        return subs
 
     over = [f"{v['id']}: horizontal overflow {v['horizontal_overflow_px']}px" for v in vps if v["horizontal_overflow_px"] > 0]
-    subs["TARGET_RENDER"] = {"status": "FAIL" if over else "PASS", "findings": over,
+    subs["TARGET_RENDER"] = {"status": "FAIL" if over else "PASS", "findings": over, "required_viewports": required,
                              "screenshots": {v["id"]: v["screenshot_sha256"] for v in vps}}
 
     pal = [_hex_rgb(h) for h in spec["palette"]]
@@ -202,7 +214,15 @@ def judge(spec: dict, render: dict) -> dict:
     if not render.get("print", {}).get("bytes"):
         ff.append("print/PDF output not produced")
     subs["FONT_PRINT_PDF"] = {"status": "FAIL" if ff else "PASS", "findings": sorted(set(ff)),
-                              "pdf_sha256": render.get("print", {}).get("pdf_sha256")}
+                              "pdf_sha256": render.get("print", {}).get("pdf_sha256"),
+                              "finding_attribution": [
+                                  {"finding": f, "cause_class":
+                                   ("SPEC_RENDER_MISMATCH_REVIEW_REQUIRED" if "not in DESIGN.md" in f else
+                                    "FONT_AVAILABILITY_REVIEW_REQUIRED" if "silent fallback" in f else
+                                    "EXPORT_ENVIRONMENT_REVIEW_REQUIRED" if "not produced" in f else
+                                    "OBSERVED_RENDER_CONDITION"),
+                                   "product_defect": "NOT_ESTABLISHED"}
+                                  for f in sorted(set(ff))]}
 
     a11y = []
     for v in vps:
@@ -296,6 +316,68 @@ def visual_compare(reference: Path | None, render: dict, threshold: float, mode:
             "findings": findings}
 
 
+def compare_reference_set(reference: Path | None, render: dict, threshold: float,
+                          mode: str = "layout") -> dict:
+    """A directory is an explicit request to compare every rendered viewport.
+    A single reference file retains the historical, screen-specific behavior.
+    """
+    if reference is None or not reference.is_dir():
+        return visual_compare(reference, render, threshold, mode)
+    vps = render.get("viewports") or []
+    records = []
+    seen = set()
+    for vp in vps:
+        key = vp["id"]
+        if key in seen or Path(key).name != key or key in ("", ".", ".."):
+            records.append({"against_viewport": key, "status": "HOLD",
+                            "findings": ["INVALID_OR_DUPLICATE_VIEWPORT_ID"]})
+            continue
+        seen.add(key)
+        ref = reference / (key + ".png")
+        if not ref.is_file():
+            records.append({"against_viewport": key, "status": "UNKNOWN",
+                            "findings": ["REFERENCE_MISSING"]})
+            continue
+        records.append(visual_compare(ref, render, threshold, mode))
+    statuses = [v["status"] for v in records]
+    status = ("FAIL" if "FAIL" in statuses else
+              "PASS" if statuses and all(x == "PASS" for x in statuses) else "HOLD")
+    return {"status": status, "mode": mode, "comparisons": records,
+            "findings": [str(v.get("against_viewport")) + ": " + f
+                         for v in records for f in v.get("findings", [])]}
+
+
+def comparison_coverage(visual: dict, target: dict) -> dict:
+    """Bind a comparison to the exact render it measured; never imply full coverage."""
+    shots = target.get("screenshots") or {}
+    viewport = visual.get("against_viewport")
+    records = visual.get("comparisons", [visual])
+    pairs = {}
+    for record in records:
+        key = record.get("against_viewport")
+        if key in shots and shots[key] and record.get("status") in ("PASS", "FAIL"):
+            pairs[key] = {"runtime_render_sha256": shots[key],
+                          "approved_reference_sha256": record.get("reference_sha256"),
+                          "comparison_pass": record["status"] == "PASS",
+                          "comparison_method": "replica-diff/imgdiff " + record.get("mode", "layout"),
+                          "comparison_score": record.get("score"),
+                          "threshold": record.get("threshold")}
+    matched = pairs.get(viewport, {}).get("runtime_render_sha256")
+    measured = list(pairs)
+    required = target.get("required_viewports", list(shots))
+    missing = [key for key in required if key not in measured]
+    status = ("COMPLETE" if measured and not missing else
+              "PARTIAL" if measured else "NOT_MEASURED")
+    return {"status": status, "compared_viewport": viewport,
+            "matched_render_sha256": matched if measured else None,
+            "measured_viewports": measured, "unmeasured_viewports": missing,
+            "required_viewports": required,
+            "comparison_pairs": pairs,
+            "claim_scope": "MECHANICAL_ONLY",
+            "user_experience": "NOT_MEASURED",
+            "owner_approval": "NOT_MEASURED"}
+
+
 def verdict(subs: dict) -> str:
     st = [s["status"] for s in subs.values() if s["status"] != "NOT_APPLICABLE"]
     if "FAIL" in st:
@@ -306,7 +388,8 @@ def verdict(subs: dict) -> str:
 
 
 def run(design: Path, target: str, out: Path, viewports: str | None = None,
-        reference: Path | None = None, compare_mode: str = "layout") -> dict:
+        reference: Path | None = None, compare_mode: str = "layout",
+        reference_kind: str = "approved") -> dict:
     spec_bytes = design.read_bytes()
     spec = lint_spec(spec_bytes.decode("utf-8"))
     cmd = ["node", str(RENDER), target, str(out)] + ([viewports] if viewports else [])
@@ -317,9 +400,23 @@ def run(design: Path, target: str, out: Path, viewports: str | None = None,
     except (subprocess.TimeoutExpired, FileNotFoundError, json.JSONDecodeError) as e:
         render = {"harness": {"ok": False, "error": repr(e)}}
     subs = judge(spec, render)
-    subs["VISUAL_COMPARE"] = (visual_compare(reference, render, spec["thresholds"]["min_layout_score"], compare_mode)
-                              if render.get("harness", {}).get("ok") else
+    subs["VISUAL_COMPARE"] = (compare_reference_set(reference, render, spec["thresholds"]["min_layout_score"], compare_mode)
+                              if subs["HARNESS_HEALTH"]["status"] == "PASS" else
                               {"status": "UNKNOWN", "findings": ["not evaluated: harness HOLD"]})
+    if reference_kind not in ("approved", "previous"):
+        raise ValueError("invalid reference kind")
+    visual = subs["VISUAL_COMPARE"]
+    coverage = comparison_coverage(visual, subs["TARGET_RENDER"])
+    visual["reference_kind"] = reference_kind if reference is not None else "none"
+    if reference is not None and reference_kind == "previous":
+        # Retain measured results and errors; a changed earlier candidate is
+        # not a failed approved-reference parity test.
+        visual["comparison_status"] = visual["status"]
+        if visual["status"] in ("PASS", "FAIL"):
+            visual["status"] = "ADVISORY" if coverage["status"] == "COMPLETE" else "HOLD"
+        for pair in coverage["comparison_pairs"].values():
+            pair["baseline_reference_sha256"] = pair.pop("approved_reference_sha256", None)
+        coverage["claim_scope"] = "PREVIOUS_BASELINE_DELTA_ONLY"
     v = verdict(subs)
     receipt = {
         "schema": SCHEMA,
@@ -331,16 +428,42 @@ def run(design: Path, target: str, out: Path, viewports: str | None = None,
         "target": render.get("target", target),
         "sub_receipts": {k: subs[k] for k in SUB_ORDER},
         "verdict": v,
+        "quality_evidence": coverage,
+        "reference_kind": visual["reference_kind"],
+        "execution_provenance": {
+            "harness_sha256": sha256_bytes(Path(__file__).read_bytes()),
+            "renderer_sha256": sha256_bytes(RENDER.read_bytes()),
+            "comparison_tool_sha256": sha256_bytes(IMGDIFF.read_bytes()) if IMGDIFF.is_file() else None,
+            "render_environment": render.get("render_environment"),
+        },
         # Bridge to ENFORCEMENT/design_gate_receipt.py: the visual compare against the
         # approved reference is a separate step; this supplies the runtime render hash.
+        # Multi-viewport input cannot mint one singular visual receipt.
+        # Each pair can be passed to the existing receipt issuer with the caller's
+        # approved screen identity and separately verified subgate evidence.
+        "design_gate_receipt_evidence_by_viewport": {
+            key: {**pair, "compared_viewport": key,
+                  "responsive_gate_pass": subs["TARGET_RENDER"]["status"] == "PASS"}
+            for key, pair in coverage["comparison_pairs"].items()
+            if reference_kind == "approved" and reference is not None
+        },
         "design_gate_receipt_evidence": {
-            "runtime_render_sha256": next((s for s in subs["TARGET_RENDER"].get("screenshots", {}).values()), None),
+            "evidence_mode": ("VIEWPORT_SET_SEE_PAIRS"
+                              if "comparisons" in subs["VISUAL_COMPARE"] else "SINGLE_VIEWPORT"),
+            "singular_receipt_available": ("comparisons" not in subs["VISUAL_COMPARE"]
+                                           and coverage["matched_render_sha256"] is not None
+                                           and reference_kind == "approved"),
+            "runtime_render_sha256": coverage["matched_render_sha256"],
+            "compared_viewport": coverage["compared_viewport"],
+            "comparison_coverage": coverage["status"],
             "responsive_gate_pass": subs["TARGET_RENDER"]["status"] == "PASS",
-            "approved_reference_sha256": subs["VISUAL_COMPARE"].get("reference_sha256"),
+            "approved_reference_sha256": subs["VISUAL_COMPARE"].get("reference_sha256") if reference_kind == "approved" else None,
             "comparison_method": "replica-diff/imgdiff " + subs["VISUAL_COMPARE"].get("mode", "layout"),
             "comparison_score": subs["VISUAL_COMPARE"].get("score"),
             "threshold": subs["VISUAL_COMPARE"].get("threshold"),
-            "comparison_pass": subs["VISUAL_COMPARE"]["status"] == "PASS",
+            "comparison_pass": (subs["VISUAL_COMPARE"]["status"] == "PASS"
+                                and coverage["matched_render_sha256"] is not None
+                                and reference_kind == "approved"),
         },
     }
     receipt["receipt_sha256"] = sha256_bytes(json.dumps(receipt, sort_keys=True, ensure_ascii=False).encode())
@@ -354,11 +477,12 @@ def main() -> int:
     ap.add_argument("--design", required=True, type=Path, help="DESIGN.md path")
     ap.add_argument("--target", required=True, help="HTML file or http(s) URL")
     ap.add_argument("--out", required=True, type=Path, help="output dir for screenshots, PDF, receipt")
-    ap.add_argument("--reference", type=Path, help="approved or replica reference screenshot (PNG); name it <viewport-id>.png")
+    ap.add_argument("--reference", type=Path, help="reference PNG named <viewport-id>.png, or directory with a PNG for each viewport")
     ap.add_argument("--compare-mode", choices=("layout", "pixel"), default="layout")
+    ap.add_argument("--reference-kind", choices=("approved", "previous"), default="approved", help="Previous is diagnostic baseline, never approved visual parity")
     ap.add_argument("--viewports", help='JSON list, e.g. [{"id":"slide","width":1920,"height":1080}]')
     a = ap.parse_args()
-    r = run(a.design, a.target, a.out, a.viewports, a.reference, a.compare_mode)
+    r = run(a.design, a.target, a.out, a.viewports, a.reference, a.compare_mode, a.reference_kind)
     print(json.dumps({"verdict": r["verdict"], "mode": r["mode"], "claim_ceiling": r["claim_ceiling"],
                       "failed": {k: s["findings"] for k, s in r["sub_receipts"].items()
                                  if s["status"] in ("FAIL", "HOLD", "ADVISORY")},

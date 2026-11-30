@@ -46,42 +46,144 @@ h2{font-size:17px;font-weight:700;margin:0}
 .cta{position:fixed;left:0;right:0;bottom:0;padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));background:var(--surface);border-top:1px solid var(--line);display:flex;justify-content:center}
 .cta button{width:100%;max-width:398px;min-height:48px;border:0;border-radius:12px;background:var(--teal);color:var(--surface);font:500 17px var(--font)}
 .cta button:focus-visible{outline:3px solid var(--text);outline-offset:2px}
+[hidden]{display:none!important}
+.review{border:1px solid var(--line);border-radius:12px;background:var(--surface);padding:16px;display:grid;gap:12px;scroll-margin-bottom:112px}
+.review label{display:block;font-weight:500}
+.review input{width:100%;min-height:48px;font:inherit;border:1px solid var(--sub);border-radius:8px;padding:8px 12px;background:var(--surface);color:var(--text)}
+.review input[aria-invalid=true]{border:2px solid var(--over)}
+.review .error{color:var(--over);margin:0;font-size:14px}
+.review p{margin:0}
+.review dl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin:0}
+.review dd{margin:0;font-variant-numeric:tabular-nums}
+.actions{display:flex;gap:8px;flex-wrap:wrap}
+.actions button{min-height:44px;padding:8px 14px;border:1px solid var(--sub);border-radius:8px;background:var(--surface);color:var(--text);font:inherit}
+.actions .primary{background:var(--teal);color:var(--surface);border-color:var(--teal)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--text);outline-offset:2px}
+.ex li.review-row{padding:0;display:grid;gap:0}.review-row p{margin:0 0 10px}
+.context-action{display:flex;align-items:center;gap:10px;min-height:48px;width:100%;text-align:left;padding:10px 0;background:transparent;border:0;color:var(--teal);font:inherit}
+.context-action span:first-child{flex:1}.context-action:disabled{color:var(--sub)}
+
+main{gap:16px}.big{font-size:36px}.sample{font-size:14px}
+.forecast{border-top:1px solid var(--line);padding-top:14px;display:grid;gap:8px}
+.forecast-row{display:flex;gap:12px;align-items:baseline;justify-content:space-between;font-variant-numeric:tabular-nums}
+.forecast-row span{font-size:14px;color:var(--sub)}.forecast-row strong{white-space:nowrap}
+.forecast-row.estimate strong{font-size:24px;color:var(--teal)}
+.forecast-row.estimate strong.negative{color:var(--over)}
+.forecast p{margin:0}#exceptionSection{border-bottom:1px solid var(--line);padding-bottom:4px}
+@media(min-width:900px){
+ main{max-width:1040px;padding:28px 24px 112px;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px 24px;align-items:start}
+ main>header{grid-column:1/-1}.hero{grid-column:1;grid-row:2}
+ #exceptionSection{grid-column:1;grid-row:3}
+ #categorySection{grid-column:2;grid-row:2/span 2;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:24px;align-self:stretch}
+ .review,main>p.sample{grid-column:1/-1}.cta button{max-width:420px}
+}
+@media(max-width:899px){main{padding-bottom:170px}}
+@media(min-width:900px){.cta{position:static!important;grid-column:1;grid-row:4;justify-self:stretch;padding:0;background:transparent;border:0}.cta button{max-width:none;width:100%}}
 </style>
 </head>
 <body>
 <main>
   <header>
-    <p class="eyebrow">11월 · 12일째 (30일 중 40%)</p>
-    <h1>남은 돈은 있지만,<br>쓰는 속도가 빨라요.</h1>
-    <span class="state">속도 주의 · 달 40%에 62% 사용</span>
+    <p class="eyebrow">예산 판단 · 가상 예시 · 11월 12일</p>
+    <h1 id="summaryTitle">남은 돈은 있지만, 쓰는 속도가 빨라요.</h1>
+    <span class="state" id="paceState">속도 주의 · 달 40%에 62% 사용</span>
   </header>
 
   <section class="hero" aria-label="이번 달 남은 돈">
-    <span class="label">쓸 수 있는 돈 (예산 2,000,000원)</span>
-    <span class="big">755,000원</span>
-    <div class="pace" role="img" aria-label="지출 62%, 달 진행 40%"><i></i><b></b></div>
-    <div class="pace-note"><span>지출 62%</span><span>세로선 = 오늘(40%)</span></div>
+    <span class="label">남은 예산 · 기록 기준 (2,000,000원)</span>
+    <span class="big" id="remaining">755,000원</span><span class="sample" id="pendingScope">확인 전 2건(1건 금액 미정)은 빼고 계산</span>
+    <div class="pace" id="paceChart" role="img" aria-label="지출 62%, 달 진행 40%"><i></i><b></b></div>
+    <div class="pace-note"><span id="paceText">지출 62%</span><span>세로선 = 오늘(40%)</span></div>
+    <div class="forecast">
+      <div class="forecast-row"><span>곧 나갈 돈 · 15일까지 3건</span><strong>626,410원</strong></div>
+      <div class="forecast-row estimate"><span>예정 지출 후 남을 예산</span><strong id="forecastAmount">128,590원</strong></div>
+      <p id="forecastNote" class="sample">예상치 · 미확인 기록 제외, 실제 잔액 아님</p>
+    </div>
   </section>
 
-  <section aria-labelledby="c">
+  <section id="exceptionSection" aria-labelledby="e">
+    <h2 id="e">확인이 필요한 기록</h2>
+    <ul class="ex" style="margin-top:8px">
+      <li class="review-row"><button class="context-action" type="button" id="reviewBtn" aria-controls="expenseReview" aria-expanded="false"><span>확인 안 한 기록</span><span id="pending">2건</span><span id="reviewArrow" aria-hidden="true">›</span></button><p id="reviewLimit" class="sample" hidden>이 예시에서는 1건만 확인할 수 있어요.</p></li>
+    </ul>
+  </section>
+  <section id="categorySection" aria-labelledby="c">
     <h2 id="c">범주별 남은 예산</h2>
     <ul class="cats" style="margin-top:12px">
-      <li class="cat over"><span class="name">식비</span><span class="left">-6,300원</span><span class="bar"><i style="width:100%"></i></span><span class="why">예산 190,000원 넘음 · 외식 4회</span></li>
+      <li class="cat over"><span class="name">식비</span><span class="left" id="foodLeft">-6,300원</span><span class="bar"><i style="width:100%"></i></span><span class="why" id="foodWhy">예산 190,000원 중 6,300원 초과</span></li>
       <li class="cat warn"><span class="name">교육</span><span class="left">35,000원</span><span class="bar"><i style="width:92%"></i></span><span class="why">이번 주에 학원비 1건 더 나가요</span></li>
       <li class="cat"><span class="name">주거·생활</span><span class="left">281,300원</span><span class="bar"><i style="width:65%"></i></span><span class="why">평소 속도</span></li>
       <li class="cat"><span class="name">교통</span><span class="left">115,000원</span><span class="bar"><i style="width:43%"></i></span><span class="why">평소 속도</span></li>
+    <li class="cat"><span class="name">그 외 범주</span><span class="left">330,000원</span><span class="why">나머지 범주의 합계</span></li>
     </ul>
   </section>
 
-  <section aria-labelledby="e">
-    <h2 id="e">지금 볼 것</h2>
-    <ul class="ex" style="margin-top:8px">
-      <li><span>곧 나갈 돈 3건 (15일까지)</span><span>626,410원</span></li>
-      <li><span>확인 안 한 기록</span><span>2건</span></li>
-    </ul>
+  <section class="review" id="quickRecord" hidden aria-labelledby="quickTitle">
+    <h2 id="quickTitle" tabindex="-1">지출 기록하기 · 예시</h2>
+    <p class="sample">확실한 식비 기록은 바로 반영할 수 있어요. 실제 저장은 하지 않습니다.</p>
+    <form id="quickForm" novalidate>
+      <label for="quickAmount">금액 (원)</label><input id="quickAmount" inputmode="numeric" aria-describedby="quickError">
+      <p id="quickError" class="error" role="alert" hidden></p>
+      <div class="actions"><button class="primary" type="submit">예시 기록하기</button><button type="button" id="cancelQuick">닫기</button></div>
+    </form>
   </section>
-  <p class="sample">화면의 숫자는 템플릿 예시입니다.</p>
+  <section class="review" id="expenseReview" hidden aria-labelledby="reviewTitle">
+    <h2 id="reviewTitle" tabindex="-1">확인할 기록 · 예시 1건</h2>
+    <p class="sample">11월 12일 · 식비 · 미확정 기록. 실제 금융정보가 아닙니다.</p>
+    <form id="expenseForm" novalidate>
+      <label for="amount">금액 (원)</label>
+      <input id="amount" inputmode="numeric" value="12000" aria-describedby="amountHint amountError">
+      <p class="sample" id="amountHint">양의 정수 금액을 입력하세요. 원본 예시 12,000원.</p>
+      <p class="error" id="amountError" hidden role="alert"></p>
+      <div class="actions"><button class="primary" type="submit">반영 결과 확인</button><button type="button" id="cancelReview">닫기</button></div>
+    </form>
+    <div id="expensePreview" hidden>
+      <h2 id="previewTitle" tabindex="-1">반영 전 확인</h2>
+      <dl><dt>분류</dt><dd>식비</dd><dt>원본 예시 금액</dt><dd>12,000원</dd><dt>반영할 금액</dt><dd id="proposedAmount"></dd><dt>남은 예산 (현재 · 미확인 제외)</dt><dd id="beforeAmount">755,000원</dd><dt>반영 후 예시</dt><dd id="afterAmount"></dd></dl>
+      <p class="error" id="budgetWarning" hidden>이 금액을 반영하면 예산을 초과합니다.</p><p class="sample">예시 화면에만 반영합니다. 실제 기록·동기화는 수행하지 않습니다.</p>
+      <div class="actions"><button class="primary" type="button" id="applySample">예시로 반영</button><button type="button" id="editAmount">수정</button></div>
+    </div>
+  </section>
+  <section class="review" id="expenseResult" hidden aria-labelledby="resultTitle">
+    <h2 id="resultTitle" tabindex="-1">예시 반영 결과</h2>
+    <p id="resultText" role="status"></p><p class="sample">브라우저 메모리만 변경됩니다. 새로고침하면 초기 예시로 돌아갑니다.</p>
+    <div class="actions"><button type="button" id="resetSample">예시 초기화</button></div>
+  </section>
+  <p class="sample">화면의 숫자는 템플릿 예시이며 실제 저장과 연결되지 않습니다.</p>
+<div class="cta" id="mainCta"><button type="button" id="quickBtn" aria-controls="quickRecord" aria-expanded="false">지출 기록하기</button></div>
 </main>
-<div class="cta"><button type="button">지출 기록하기</button></div>
+<script>
+(() => {
+ const $=id=>document.getElementById(id), won=n=>n.toLocaleString('ko-KR')+'원';
+ let proposed=null, applied=false, remaining=755000, foodLeft=-6300, pending=2;
+ function show(id,on){$(id).hidden=!on;}
+ function close(){show('expenseReview',false);show('mainCta',true);$('reviewBtn').setAttribute('aria-expanded','false');$('reviewBtn').focus();}
+ function closeQuick(){show('quickRecord',false);show('mainCta',true);$('quickBtn').setAttribute('aria-expanded','false');$('quickBtn').focus();}
+ function valid(v){return /^[0-9]+$/.test(v)&&Number.isSafeInteger(Number(v))&&Number(v)>=1&&Number(v)<=2000000;}
+ $('quickBtn').addEventListener('click',()=>{show('expenseReview',false);show('expenseResult',false);show('quickRecord',true);show('mainCta',false);$('quickBtn').setAttribute('aria-expanded','true');$('quickTitle').focus();});
+ $('cancelQuick').addEventListener('click',closeQuick);
+ $('quickAmount').addEventListener('input',()=>{$('quickAmount').removeAttribute('aria-invalid');show('quickError',false);});
+ $('quickForm').addEventListener('submit',e=>{e.preventDefault();const v=$('quickAmount').value.trim();if(!valid(v)){$('quickAmount').setAttribute('aria-invalid','true');$('quickError').textContent='1원부터 2,000,000원까지 입력해 주세요.';show('quickError',true);$('quickAmount').focus();return;}const amount=Number(v);$('quickAmount').value='';show('quickRecord',false);$('quickBtn').setAttribute('aria-expanded','false');commit(amount,false);});
+ function edit(){proposed=null;show('expensePreview',false);show('expenseForm',true);$('amount').focus();}
+ $('reviewBtn').addEventListener('click',()=>{if(applied)return;show('quickRecord',false);$('quickBtn').setAttribute('aria-expanded','false');show('expenseResult',false);show('expenseForm',true);show('expensePreview',false);show('expenseReview',true);show('mainCta',false);$('reviewBtn').setAttribute('aria-expanded','true');$('reviewTitle').focus();});
+ $('cancelReview').addEventListener('click',close);
+ $('amount').addEventListener('input',()=>{$('amount').removeAttribute('aria-invalid');show('amountError',false);});
+ $('expenseForm').addEventListener('submit',e=>{e.preventDefault();const v=$('amount').value.trim();
+ if(!/^[0-9]+$/.test(v)||!Number.isSafeInteger(Number(v))||Number(v)<1||Number(v)>2000000){$('amount').setAttribute('aria-invalid','true');$('amountError').textContent='1원부터 2,000,000원까지 입력해 주세요.';show('amountError',true);$('amount').focus();return;}
+ proposed=Number(v);$('proposedAmount').textContent=won(proposed);$('beforeAmount').textContent=won(remaining);$('afterAmount').textContent=won(remaining-proposed);show('budgetWarning',proposed>remaining);show('expenseForm',false);show('expensePreview',true);$('previewTitle').focus();});
+ $('editAmount').addEventListener('click',edit);
+ $('applySample').addEventListener('click',()=>{if(applied||proposed===null)return;applied=true;commit(proposed,true);proposed=null;});
+ function commit(amount,reviewed){
+ remaining-=amount;foodLeft-=amount;if(reviewed)pending-=1;
+ const left=remaining, pace=Math.round((2000000-left)/2000000*100);
+ $('summaryTitle').textContent=left<0?'예산을 초과했어요.':left===0?'남은 예산이 없어요.':'남은 돈은 있지만, 쓰는 속도가 빨라요.';
+ $('remaining').textContent=won(left);const forecast=left-626410;$('forecastAmount').textContent=won(forecast);$('forecastAmount').classList.toggle('negative',forecast<0);$('forecastNote').textContent=forecast<0?'예정 지출까지 반영하면 예산 부족 · 미확인 기록 제외':'예상치 · 미확인 기록 제외, 실제 잔액 아님';$('foodLeft').textContent=won(foodLeft);$('foodWhy').textContent='예산 190,000원 중 '+won(-foodLeft)+' 초과';
+ $('paceState').textContent=(left<0?'예산 초과':left===0?'예산 소진':'속도 주의')+' · 달 40%에 '+pace+'% 사용';$('paceText').textContent='지출 '+pace+'%';$('paceChart').setAttribute('aria-label','지출 '+pace+'%, 달 진행 40%');$('paceChart').querySelector('i').style.width=Math.min(100,pace)+'%';
+ $('pending').textContent=pending+'건';$('pendingScope').textContent=reviewed||applied?'확인 전 1건(금액 미정)은 빼고 계산':'확인 전 2건(1건 금액 미정)은 빼고 계산';$('reviewBtn').setAttribute('aria-expanded','false');if(reviewed){$('reviewBtn').disabled=true;show('reviewArrow',false);show('reviewLimit',true);$('reviewBtn').setAttribute('aria-label','남은 '+pending+'건은 이 예시에서 확인할 수 없습니다.');}
+ show('expenseReview',false);show('expenseResult',true);show('mainCta',true);$('resultText').textContent=won(amount)+'을 예시로 반영했습니다. 남은 예산 '+won(left)+'. 실제 저장 없음.';$('resultTitle').focus();}
+ $('resetSample').addEventListener('click',()=>location.reload());
+ document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(!$('quickRecord').hidden)closeQuick();else if(!$('expenseReview').hidden){if(!$('expensePreview').hidden)edit();else close();}}});
+})();
+</script>
 </body>
 </html>

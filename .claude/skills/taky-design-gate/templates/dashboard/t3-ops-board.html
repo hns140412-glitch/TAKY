@@ -35,37 +35,88 @@ tr:last-child td{border-bottom:0}
 .st.n{color:var(--sub)}
 .next{color:var(--ink)}
 .legend{display:flex;gap:16px;flex-wrap:wrap;color:var(--sub);font-size:13px}
+[hidden]{display:none!important}
+.queue button,.detail button{min-height:44px;padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit;text-align:left}
+.queue button{width:100%}
+.queue button[aria-expanded=true]{border-color:var(--accent);font-weight:700}
+button:focus-visible,.wrap:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.detail{border-top:1px solid var(--line);padding-top:12px;display:grid;gap:8px}
+.detail h3,.detail p{margin:0}
+.detail dl{display:grid;grid-template-columns:minmax(90px,1fr) 2fr;gap:6px 12px;margin:0}
+.detail dd{margin:0;overflow-wrap:anywhere}
+.wrap th:first-child,.wrap td:first-child{position:sticky;left:0;background:var(--surface);z-index:1;border-right:1px solid var(--line)}
+@media(min-width:940px){#tableHint{display:none}}
+
+main{gap:16px}.queue{padding:18px}.queue h2{font-size:19px}
+.decision-desk{display:grid;gap:12px}.queue .queue-list{list-style:none;padding:0;gap:8px}
+.queue button small{display:block;margin-top:3px}.queue button[aria-expanded=true]{border-left:4px solid var(--accent)}
+.desk-idle{margin:0;padding:12px 0;border-top:1px solid var(--line)}
+.ledger-heading{font-size:17px;margin:4px 0 0}
+.next{min-width:140px}
+@media(max-width:899px){
+ .queue{padding:14px}.queue .queue-list{gap:6px}
+ .queue button{padding:8px 10px;min-height:48px}
+ .queue button small{display:inline-block;margin:0 0 0 6px}
+ .desk-idle{padding:6px 0 0}
+}
+@media(min-width:900px){
+ .decision-desk{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px}
+ .desk-idle,.detail{border-top:0;border-left:1px solid var(--line);padding:8px 0 8px 24px;align-content:start}
+ .queue{padding:24px}.queue button{min-height:56px}
+}
+@media(min-width:900px){#closeDetail{display:none}}
+.decision-status{min-width:105px;white-space:normal;font-weight:650}
+@media(max-width:899px){.wrap th:nth-child(2),.wrap td:nth-child(2){position:sticky;left:124px;z-index:2;background:var(--surface)}.wrap td.app,.wrap th:first-child{width:124px;min-width:124px;max-width:124px;white-space:normal}.wrap td.decision-status,.wrap th:nth-child(2){width:112px;min-width:112px;max-width:112px}.wrap .next{min-width:145px}}
 </style>
 </head>
 <body>
 <main>
   <header>
     <h1>학습 웹앱 운영 현황</h1>
-    <p class="meta">기준: TAKY_AI_CURRENT DELTA 2026-11-11 · 템플릿 예시 (실제 상태는 재조회 필요)</p>
+    <p class="meta">가상 데이터 · 실시간 관제 아님 · 어떤 실제 작업도 실행하지 않습니다.</p>
   </header>
 
   <section class="queue" aria-labelledby="q">
-    <h2 id="q">Taky 결정 대기 3건</h2>
-    <ol>
-      <li>HIDE-SEEK PR #33 병합·배포 <small>CI 통과, 초안</small></li>
-      <li>SAVEY 프리미엄 패스 운영 반영 <small>테스트 주소에만 있음</small></li>
-      <li>taky-gate guide 모드 전환 <small>11/14 기록 점검 후</small></li>
+    <h2 id="q">검토·확인이 필요한 예시 3건</h2>
+    <div class="decision-desk"><ol class="queue-list">
+      <li><button type="button" data-decision="0" aria-controls="decisionDetail" aria-expanded="false">예시 A · 학습 화면 디자인 검토 <small>검토 대기</small></button></li>
+      <li><button type="button" data-decision="1" aria-controls="decisionDetail" aria-expanded="false">예시 B · 금융 화면 변경 비교 <small>실기기 미확인</small></button></li>
+      <li><button type="button" data-decision="2" aria-controls="decisionDetail" aria-expanded="false">예시 C · 관제 기준 변경 <small>근거 확인 필요</small></button></li>
     </ol>
+    <p id="decisionIdle" class="meta desk-idle">선택하면 상태·다음 확인·근거·권한을 볼 수 있습니다.</p>
+    <section class="detail" id="decisionDetail" hidden aria-labelledby="decisionTitle">
+      <h3 id="decisionTitle" tabindex="-1"></h3>
+      <dl><dt>상태</dt><dd id="decisionState"></dd><dt>다음 확인</dt><dd id="decisionNext"></dd><dt>근거</dt><dd>가상 예시 · 실제 영수증 없음</dd><dt>권한</dt><dd>조회만 가능 · 실행 없음</dd></dl>
+      <button type="button" id="closeDetail">목록으로 돌아가기</button>
+    </section></div>
   </section>
 
+  <h2 class="ledger-heading">업무별 진행 상태</h2>
   <div class="legend"><span class="st y">확인됨</span><span class="st o">진행·대기</span><span class="st n">안 함</span></div>
-  <div class="wrap">
+  <p class="meta" id="tableHint">상태 표는 가로로 이동해 확인할 수 있습니다. 업무명은 왼쪽에 유지됩니다.</p>
+  <div class="wrap" tabindex="0" role="region" aria-label="예시 상태 표" aria-describedby="tableHint">
     <table>
-      <thead><tr><th>앱 (WORK ID)</th><th>구현</th><th>실행 확인</th><th>기기 확인</th><th>운영 반영</th><th>바로 다음</th></tr></thead>
+      <thead><tr><th scope="col">예시 업무</th><th scope="col">결정 상태</th><th scope="col">바로 다음</th><th scope="col">구현</th><th scope="col">실행 확인</th><th scope="col">기기 확인</th><th scope="col">운영 반영</th></tr></thead>
       <tbody>
-        <tr><td class="app">SAVEY</td><td><span class="st y">예</span></td><td><span class="st y">예</span></td><td><span class="st o">폰 미확인</span></td><td><span class="st o">그림체 B만</span></td><td class="next">프리미엄 패스 병합 결정</td></tr>
-        <tr><td class="app">HIDE-SEEK</td><td><span class="st y">예</span></td><td><span class="st y">CI</span></td><td><span class="st n">안 함</span></td><td><span class="st o">PR #33 대기</span></td><td class="next">병합·배포 승인</td></tr>
-        <tr><td class="app">PLAY-CAMP</td><td><span class="st y">예</span></td><td><span class="st y">빌드·스모크</span></td><td><span class="st n">안 함</span></td><td><span class="st o">main 병합, 배포 없음</span></td><td class="next">큐브 후속 PR</td></tr>
-        <tr><td class="app">READY-SET</td><td><span class="st y">예</span></td><td><span class="st o">음성 확인 중</span></td><td><span class="st n">안 함</span></td><td><span class="st o">PR #147</span></td><td class="next">기준 브랜치 결정</td></tr>
-        <tr><td class="app">TAKY-MOBILE</td><td><span class="st y">예</span></td><td><span class="st y">로그인 E2E</span></td><td><span class="st o">폰 미확인</span></td><td><span class="st y">운영</span></td><td class="next">a94922d6 병합</td></tr>
+        <tr><td class="app">예시 A · 학습형</td><td class="decision-status">검토 대기</td><td class="next">변경 전후 비교</td><td><span class="st y">후보 작성</span></td><td><span class="st o">검토 대기</span></td><td><span class="st n">미확인</span></td><td><span class="st n">미반영</span></td></tr>
+        <tr><td class="app">예시 B · 금융형</td><td class="decision-status">실기기 미확인</td><td class="next">실기기 확인</td><td><span class="st y">후보 작성</span></td><td><span class="st y">예시 검증</span></td><td><span class="st n">미확인</span></td><td><span class="st n">미반영</span></td></tr>
+        <tr><td class="app">예시 C · 관제형</td><td class="decision-status">근거 확인 필요</td><td class="next">근거 확인</td><td><span class="st o">설계 중</span></td><td><span class="st n">미측정</span></td><td><span class="st n">미확인</span></td><td><span class="st n">미반영</span></td></tr>
       </tbody>
     </table>
   </div>
 </main>
+<script>
+(() => {
+ const $=id=>document.getElementById(id),buttons=[...document.querySelectorAll('[data-decision]')];
+ const examples=[['예시 A · 학습 화면','검토 대기','승인된 기존 세계관과 전후 화면 비교'],['예시 B · 금융 화면','실기기 미확인','실기기에서 실제 입력과 복구 확인'],['예시 C · 관제 기준','근거 확인 필요','기준 원문 및 영향 범위 확인']];
+ let active=-1;
+ function close(){if(active<0)return;const old=active;active=-1;buttons.forEach(b=>b.setAttribute('aria-expanded','false'));$('decisionDetail').hidden=true;$('decisionIdle').hidden=false;buttons[old].focus();}
+ function inspect(i,focus=true){active=i;buttons.forEach((x,k)=>x.setAttribute('aria-expanded',String(k===i)));$('decisionTitle').textContent=examples[i][0];$('decisionState').textContent=examples[i][1];$('decisionNext').textContent=examples[i][2];$('decisionIdle').hidden=true;$('decisionDetail').hidden=false;if(focus)$('decisionTitle').focus();}
+ buttons.forEach((b,i)=>b.addEventListener('click',()=>{if(active===i){close();return;}inspect(i);}));
+ if(matchMedia('(min-width:900px)').matches)inspect(0,false);
+ $('closeDetail').addEventListener('click',close);
+ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&active>=0)close();});
+})();
+</script>
 </body>
 </html>

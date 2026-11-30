@@ -130,6 +130,86 @@ class ReviewFixes20261111(unittest.TestCase):
         self.assertEqual(subs["HARNESS_HEALTH"]["status"], "HOLD")
 
 
+class ComparisonScope20261129(unittest.TestCase):
+    def test_phone_comparison_does_not_bind_desktop_hash(self):
+        shots = {"desk": "d" * 64, "phone": "a" * 64}
+        c = h.comparison_coverage({"status": "PASS", "against_viewport": "phone"},
+                                  {"screenshots": shots})
+        self.assertEqual(c["matched_render_sha256"], shots["phone"])
+        self.assertEqual(c["status"], "PARTIAL")
+        self.assertEqual(c["unmeasured_viewports"], ["desk"])
+        self.assertEqual(c["user_experience"], "NOT_MEASURED")
+
+    def test_reference_directory_compares_each_viewport(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "desk.png").touch()
+            (root / "phone.png").touch()
+            vps = [{"id": "desk"}, {"id": "phone"}]
+            def compare(ref, render, threshold, mode):
+                return {"status": "FAIL" if ref.stem == "desk" else "PASS",
+                        "against_viewport": ref.stem, "reference_sha256": ref.stem,
+                        "findings": []}
+            with patch.object(h, "visual_compare", side_effect=compare) as call:
+                result = h.compare_reference_set(root, {"viewports": vps}, 90)
+            self.assertEqual(call.call_count, 2)
+            self.assertEqual(result["status"], "FAIL")
+            c = h.comparison_coverage(result, {"screenshots": {"desk": "d"*64, "phone": "p"*64}})
+            self.assertEqual(c["status"], "COMPLETE")
+            self.assertFalse(c["comparison_pairs"]["desk"]["comparison_pass"])
+            self.assertTrue(c["comparison_pairs"]["phone"]["comparison_pass"])
+            self.assertEqual(c["comparison_pairs"]["phone"]["runtime_render_sha256"], "p"*64)
+            self.assertIsNone(c["matched_render_sha256"])  # cannot mint a singular receipt from a set
+
+    def test_reference_directory_missing_viewport_is_explicit(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "phone.png").touch()
+            with patch.object(h, "visual_compare", return_value={
+                    "status": "PASS", "against_viewport": "phone", "findings": []}):
+                result = h.compare_reference_set(root, {"viewports": [{"id": "phone"}, {"id": "desk"}]}, 90)
+            self.assertEqual(result["status"], "HOLD")
+            c = h.comparison_coverage(result, {"screenshots": {"phone": "p"*64, "desk": "d"*64}})
+            self.assertEqual(c["status"], "PARTIAL")
+            self.assertEqual(c["unmeasured_viewports"], ["desk"])
+
+    def test_missing_declared_viewport_cannot_claim_complete(self):
+        c = h.comparison_coverage({"status": "PASS", "against_viewport": "phone"},
+            {"screenshots": {"phone": "a"*64}, "required_viewports": ["phone", "tablet"]})
+        self.assertEqual(c["status"], "PARTIAL")
+        self.assertEqual(c["unmeasured_viewports"], ["tablet"])
+
+    def test_missing_render_is_harness_hold(self):
+        spec = h.lint_spec((FX / "DESIGN.md").read_text())
+        r = h.judge(spec, {"harness": {"ok": True},
+            "declared_viewports": [{"id":"phone"}, {"id":"tablet"}],
+            "viewports": [{"id":"phone","screenshot_sha256":"a"*64}]})
+        self.assertEqual(r["HARNESS_HEALTH"]["status"], "HOLD")
+        self.assertEqual(r["TARGET_RENDER"]["missing_viewports"], ["tablet"])
+        self.assertEqual(h.verdict(r), "HOLD")
+
+    def test_no_reference_has_no_render_binding(self):
+        c = h.comparison_coverage({"status": "NOT_APPLICABLE"},
+                                  {"screenshots": {"phone": "a" * 64}})
+        self.assertEqual(c["status"], "NOT_MEASURED")
+        self.assertIsNone(c["matched_render_sha256"])
+
+    def test_single_matching_viewport_complete_not_user_approval(self):
+        c = h.comparison_coverage({"status": "PASS", "against_viewport": "phone"},
+                                  {"screenshots": {"phone": "a" * 64}})
+        self.assertEqual(c["status"], "COMPLETE")
+        self.assertEqual(c["owner_approval"], "NOT_MEASURED")
+
+    def test_hold_or_unknown_viewport_cannot_bind_render(self):
+        for visual in ({"status": "HOLD", "against_viewport": "phone"},
+                       {"status": "PASS", "against_viewport": "other"}):
+            c = h.comparison_coverage(visual, {"screenshots": {"phone": "a" * 64}})
+            self.assertIsNone(c["matched_render_sha256"])
+            self.assertEqual(c["status"], "NOT_MEASURED")
+
+
 class DashboardCriteria20261112(unittest.TestCase):
     """§20.1e DGC-24..30 and the PREMIUM port of SAVEY PG01-PG12 (2026-11-12)."""
 

@@ -30,6 +30,17 @@ const DEFAULT_VIEWPORTS = [
   { id: "desktop", width: 1440, height: 900 },
 ];
 const viewports = vpArg ? JSON.parse(vpArg) : DEFAULT_VIEWPORTS;
+const validViewports = Array.isArray(viewports) && viewports.length > 0 &&
+  viewports.every(v => v && typeof v.id === "string" &&
+    /^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(v.id) &&
+    Number.isInteger(v.width) && v.width > 0 &&
+    Number.isInteger(v.height) && v.height > 0) &&
+  new Set(viewports.map(v => v.id.toLowerCase())).size === viewports.length;
+if (!validViewports) {
+  process.stdout.write(JSON.stringify({schema:"TAKY_DESIGN_GATE_RENDER_V1",
+    harness:{ok:false,error:"INVALID_OR_DUPLICATE_VIEWPORT_DECLARATION"}}));
+  process.exit(0);
+}
 const url = /^https?:\/\//.test(target) ? target : pathToFileURL(resolve(target)).href;
 mkdirSync(outDir, { recursive: true });
 const sha = (buf) => createHash("sha256").update(buf).digest("hex");
@@ -140,12 +151,28 @@ function probeFixedOverlap() {
   return hits.slice(0, 10);
 }
 
-const result = { schema: "TAKY_DESIGN_GATE_RENDER_V1", target: url, viewports: [], harness: { ok: true } };
+const result = { schema: "TAKY_DESIGN_GATE_RENDER_V1", target: url, declared_viewports: viewports.map(v=>({...v})), viewports: [], harness: { ok: true } };
 let browser;
 try {
-  browser = await chromium.launch();
+  const channel = process.env.TAKY_RENDER_BROWSER_CHANNEL;
+  const offline = process.env.TAKY_RENDER_OFFLINE === "1";
+  if (channel && !["chrome","msedge","chromium"].includes(channel)) throw new Error("Invalid browser channel");
+  const options = channel ? {channel} : {};
+  browser = await chromium.launch(options);
+  result.render_environment = {channel: channel || "bundled-chromium", offline};
+  async function configure(page) {
+    if (offline) {
+      const u = new URL(url);
+      const localOrigin = ["127.0.0.1", "localhost", "[::1]"].includes(u.hostname) ? u.origin : null;
+      await page.route(/^https?:\/\//, route => {
+        const requested = new URL(route.request().url());
+        return localOrigin && requested.origin === localOrigin ? route.continue() : route.abort();
+      });
+    }
+  }
   for (const vp of viewports) {
     const page = await browser.newPage({ viewport: { width: vp.width, height: vp.height } });
+    await configure(page);
     await page.goto(url, { waitUntil: "networkidle" });
     await page.evaluate(() => document.fonts.ready);
     const facts = await page.evaluate(probe);
@@ -179,6 +206,7 @@ try {
   }
   // Print/PDF output (DGC-19: export targets are rendered, not assumed).
   const page = await browser.newPage();
+  await configure(page);
   await page.goto(url, { waitUntil: "networkidle" });
   const pdf = await page.pdf({ printBackground: true, preferCSSPageSize: true });
   const pdfFile = resolve(outDir, "print.pdf");
